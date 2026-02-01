@@ -61,6 +61,7 @@ export interface Profile {
   dl_number: string;
   expiry_threshold_days: number;
   low_stock_threshold: number;
+  bill_footer_message?: string;
   created_at: string;
 }
 

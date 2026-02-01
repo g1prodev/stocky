@@ -243,12 +243,16 @@ const SalesHistory = () => {
       doc.setTextColor(100, 100, 100);
       doc.text('Authorized Signature', pageWidth - 40, signatureY + 5, { align: 'center' });
 
-      // --- BOTTOM GET WELL SOON (Centered below Signature) ---
-      const messageY = signatureY + 25; // Push it down below the signature block
+      // --- BOTTOM THANK YOU ---
+      const thankYouY = signatureY + 25;
 
       doc.setFontSize(10);
       doc.setTextColor(150, 150, 150);
-      doc.text("GET WELL SOON!!!", pageWidth / 2, messageY, { align: 'center' });
+
+      // USE THE SAVED MESSAGE OR FALLBACK TO DEFAULT
+      const footerMsg = shopDetails?.bill_footer_message || "Thank you for your business!";
+
+      doc.text(footerMsg, pageWidth / 2, thankYouY, { align: 'center' });
 
       doc.save(`Invoice_${bill.id.slice(0, 8)}.pdf`);
     } catch (error) {

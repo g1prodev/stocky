@@ -10,6 +10,7 @@ const Settings = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
+  // FIX 1: Add bill_footer_message to initial state
   const [formData, setFormData] = useState<Partial<Profile>>({
     shop_name: '',
     owner_name: '',
@@ -18,6 +19,7 @@ const Settings = () => {
     state: '',
     expiry_threshold_days: 60,
     low_stock_threshold: 10,
+    bill_footer_message: '', // Added default
   });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
@@ -34,11 +36,11 @@ const Settings = () => {
   const fetchProfile = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      
+
       if (!user) {
         throw new Error('No user found');
       }
-      
+
       setUserId(user.id);
 
       const { data, error } = await supabase
@@ -48,7 +50,7 @@ const Settings = () => {
         .single();
 
       if (error) {
-          // console.error('Error fetching profile:', error);
+        // console.error('Error fetching profile:', error);
       }
 
       if (data) {
@@ -61,6 +63,8 @@ const Settings = () => {
           dl_number: data.dl_number || '',
           expiry_threshold_days: data.expiry_threshold_days || 60,
           low_stock_threshold: data.low_stock_threshold || 10,
+          // FIX 2: Load the saved message from DB
+          bill_footer_message: data.bill_footer_message || '',
         });
       }
     } catch (error) {
@@ -70,15 +74,15 @@ const Settings = () => {
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
       [name]: (name === 'expiry_threshold_days' || name === 'low_stock_threshold') ? parseInt(value) || 0 : value
     }));
-     // Clear error
-     if (errors[name]) {
-        setErrors(prev => ({...prev, [name]: ''}));
+    // Clear error
+    if (errors[name]) {
+      setErrors(prev => ({ ...prev, [name]: '' }));
     }
   };
 
@@ -91,23 +95,21 @@ const Settings = () => {
     let isValid = true;
 
     if (!formData.phone?.trim()) { newErrors.phone = "Phone number is required"; isValid = false; }
-    // Optional fields logic: keep as is, or maybe enforce shop name? User didn't specify, but "Pharmacy Name (mandatory)" was in my plan, so I should enforce it.
-    // Plan said: "Pharmacy Name (mandatory)", "Address (mandatory)".
-    // So enforcing those.
     if (!formData.shop_name?.trim()) { newErrors.shop_name = "Shop name is required"; isValid = false; }
     if (!formData.owner_name?.trim()) { newErrors.owner_name = "Owner name is required"; isValid = false; }
     if (!formData.city?.trim()) { newErrors.city = "City is required"; isValid = false; }
     if (!formData.state?.trim()) { newErrors.state = "State is required"; isValid = false; }
 
     if (!isValid) {
-        setErrors(newErrors);
-        return;
+      setErrors(newErrors);
+      return;
     }
 
     setSaving(true);
     setMessage(null);
 
     try {
+      // FIX 3: Include bill_footer_message in the update payload
       const { error } = await supabase
         .from('profiles')
         .update({
@@ -119,17 +121,18 @@ const Settings = () => {
           dl_number: formData.dl_number,
           expiry_threshold_days: formData.expiry_threshold_days,
           low_stock_threshold: formData.low_stock_threshold,
+          bill_footer_message: formData.bill_footer_message, // Explicitly update this field
         })
         .eq('id', userId);
 
       if (error) throw error;
 
       setSuccessModal({
-          isOpen: true,
-          title: 'Settings Saved',
-          message: 'Your profile settings have been updated successfully.'
+        isOpen: true,
+        title: 'Settings Saved',
+        message: 'Your profile settings have been updated successfully.'
       });
-      
+
     } catch (error) {
       // console.error('Error updating profile:', error);
       setMessage({ type: 'error', text: 'Failed to update settings' });
@@ -147,213 +150,242 @@ const Settings = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-          <p className="text-gray-500 mt-1">Manage your shop profile and application preferences</p>
+    <div className="min-h-screen bg-[#F7F8FA] py-8 px-4 md:px-8">
+      <div className="max-w-4xl mx-auto space-y-8">
+        <div className="flex justify-between items-center mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-700 tracking-tight">Settings</h1>
+            <p className="text-gray-500 mt-2 font-medium">Manage your shop profile and application preferences</p>
+          </div>
         </div>
+
+        {message && (
+          <div className={`p-4 rounded-2xl flex items-center gap-2 shadow-sm ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+            }`}>
+            {message.type === 'success' ? <div className="w-2 h-2 rounded-full bg-green-500" /> : <div className="w-2 h-2 rounded-full bg-red-500" />}
+            {message.text}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-8">
+          {/* Shop Identity */}
+          <div className="bg-white rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-6 md:p-8 transition-all hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)]">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-[#FFF0E6] text-[#FF8A3C] rounded-2xl shadow-sm">
+                <Store className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-800">Shop Identity</h2>
+                <p className="text-sm text-gray-400 font-medium">Details that appear on your bills</p>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Shop Name</label>
+                <input
+                  type="text"
+                  name="shop_name"
+                  autoComplete="off"
+                  value={formData.shop_name}
+                  onChange={handleChange}
+                  className={`w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all ${errors.shop_name ? 'ring-2 ring-red-300' : ''}`}
+                  placeholder="e.g. HealthPlus Pharmacy"
+                />
+                {errors.shop_name && <p className="text-xs text-red-500 ml-1 font-medium">{errors.shop_name}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Owner Name</label>
+                <input
+                  type="text"
+                  name="owner_name"
+                  autoComplete="off"
+                  value={formData.owner_name}
+                  onChange={handleChange}
+                  className={`w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all ${errors.owner_name ? 'ring-2 ring-red-300' : ''}`}
+                  placeholder="e.g. John Doe"
+                />
+                {errors.owner_name && <p className="text-xs text-red-500 ml-1 font-medium">{errors.owner_name}</p>}
+              </div>
+
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Phone Number <span className="text-[#FF8A3C]">*</span></label>
+                <input
+                  type="text"
+                  name="phone"
+                  autoComplete="off"
+                  value={formData.phone}
+                  onChange={handleChange}
+                  className={`w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all ${errors.phone ? 'ring-2 ring-red-300' : ''}`}
+                  placeholder="e.g. +91 98765 43210"
+                />
+                {errors.phone && <p className="text-xs text-red-500 ml-1 font-medium">{errors.phone}</p>}
+              </div>
+
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Drug License Number</label>
+                <input
+                  type="text"
+                  name="dl_number"
+                  autoComplete="off"
+                  value={formData.dl_number || ''}
+                  onChange={handleChange}
+                  className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all"
+                  placeholder="e.g. MH-MZ1-123456"
+                />
+                <p className="text-xs text-gray-400 ml-1 font-medium">This will be displayed on your invoices.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Location */}
+          <div className="bg-white rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-6 md:p-8 transition-all hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)]">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-[#E6F0FF] text-[#4B93FF] rounded-2xl shadow-sm">
+                <MapPin className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-800">Location</h2>
+                <p className="text-sm text-gray-400 font-medium">Your shop's address details</p>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">City</label>
+                <input
+                  type="text"
+                  name="city"
+                  autoComplete="off"
+                  value={formData.city}
+                  onChange={handleChange}
+                  className={`w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all ${errors.city ? 'ring-2 ring-red-300' : ''}`}
+                  placeholder="e.g. Mumbai"
+                />
+                {errors.city && <p className="text-xs text-red-500 ml-1 font-medium">{errors.city}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">State</label>
+                <input
+                  type="text"
+                  name="state"
+                  autoComplete="off"
+                  value={formData.state}
+                  onChange={handleChange}
+                  className={`w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all ${errors.state ? 'ring-2 ring-red-300' : ''}`}
+                  placeholder="e.g. Maharashtra"
+                />
+                {errors.state && <p className="text-xs text-red-500 ml-1 font-medium">{errors.state}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Preferences */}
+          <div className="bg-white rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-6 md:p-8 transition-all hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)]">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-[#F0E6FF] text-[#9D4BFF] rounded-2xl shadow-sm">
+                <Bell className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-800">Preferences</h2>
+                <p className="text-sm text-gray-400 font-medium">Customize your app experience</p>
+              </div>
+            </div>
+
+            <div className="space-y-8">
+              <div className="space-y-2 max-w-lg">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Expiry Alert Threshold (Days)</label>
+                <div className="relative group">
+                  <input
+                    type="number"
+                    name="expiry_threshold_days"
+                    value={formData.expiry_threshold_days}
+                    onChange={handleChange}
+                    min="1"
+                    className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all group-hover:bg-[#FFF0E6]"
+                  />
+                  <span className="absolute right-5 top-3.5 text-sm text-gray-400 font-medium pointer-events-none">days</span>
+                </div>
+                <p className="text-xs text-gray-400 ml-1">
+                  You will be warned when medicines are expiring within this many days.
+                </p>
+              </div>
+
+              <div className="space-y-2 max-w-lg">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Low Stock Threshold (Packets)</label>
+                <div className="relative group">
+                  <input
+                    type="number"
+                    name="low_stock_threshold"
+                    value={formData.low_stock_threshold}
+                    onChange={handleChange}
+                    min="1"
+                    className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all group-hover:bg-[#FFF0E6]"
+                  />
+                  <span className="absolute right-5 top-3.5 text-sm text-gray-400 font-medium pointer-events-none">units</span>
+                </div>
+                <p className="text-xs text-gray-400 ml-1">
+                  Medicines with stock packets below this level will be marked as "Low Stock".
+                </p>
+              </div>
+
+              <div className="space-y-2 max-w-lg">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Custom Invoice Message</label>
+                <div className="relative group">
+                  <textarea
+                    rows={3}
+                    name="bill_footer_message"
+                    value={formData.bill_footer_message || ''}
+                    onChange={handleChange}
+                    placeholder="e.g. Thank you for visiting! Get well soon."
+                    className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all resize-none group-hover:bg-[#FFF0E6]"
+                  />
+                </div>
+                <p className="text-xs text-gray-400 ml-1">
+                  This text will appear at the bottom center of every PDF invoice.
+                </p>
+              </div>
+            </div>
+
+
+          </div>
+
+          {/* Submit Action */}
+          <div className="flex justify-end pt-4 pb-12">
+            <button
+              type="submit"
+              disabled={saving}
+              className={`
+                flex items-center gap-3 px-8 py-3.5 bg-[#00C48C] text-white rounded-full font-bold shadow-lg shadow-green-100
+                hover:bg-[#00A072] hover:shadow-xl hover:shadow-green-100 hover:-translate-y-0.5
+                active:translate-y-0 active:shadow-md
+                focus:ring-4 focus:ring-green-100 transition-all duration-300
+                ${saving ? 'opacity-70 cursor-not-allowed transform-none' : ''}
+              `}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  Saving Changes...
+                </>
+              ) : (
+                <>
+                  <Save className="w-5 h-5" />
+                  Save Changes
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+        <SuccessModal
+          isOpen={successModal.isOpen}
+          onClose={() => setSuccessModal(prev => ({ ...prev, isOpen: false }))}
+          title={successModal.title}
+          message={successModal.message}
+        />
       </div>
-
-      {message && (
-        <div className={`p-4 rounded-lg flex items-center gap-2 ${
-          message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
-        }`}>
-          {message.text}
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Shop Identity */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex items-center gap-3">
-            <div className="p-2 bg-blue-100 text-blue-600 rounded-lg">
-              <Store className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-semibold text-gray-900">Shop Identity</h2>
-              <p className="text-sm text-gray-500">Details that appear on your bills</p>
-            </div>
-          </div>
-          <div className="p-6 grid md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">Shop Name</label>
-              <input
-                type="text"
-                name="shop_name"
-                autoComplete="off"
-                value={formData.shop_name}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${errors.shop_name ? 'border-red-500' : 'border-gray-200'}`}
-                placeholder="e.g. HealthPlus Pharmacy"
-              />
-              {errors.shop_name && <p className="text-xs text-red-600">{errors.shop_name}</p>}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">Owner Name</label>
-              <input
-                type="text"
-                name="owner_name"
-                autoComplete="off"
-                value={formData.owner_name}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${errors.owner_name ? 'border-red-500' : 'border-gray-200'}`}
-                placeholder="e.g. John Doe"
-              />
-              {errors.owner_name && <p className="text-xs text-red-600">{errors.owner_name}</p>}
-            </div>
-            <div className="md:col-span-2 space-y-2">
-              <label className="text-sm font-medium text-gray-700">Phone Number <span className="text-red-500">*</span></label>
-              <input
-                type="text"
-                name="phone"
-                autoComplete="off"
-                value={formData.phone}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${errors.phone ? 'border-red-500' : 'border-gray-200'}`}
-                placeholder="e.g. +91 98765 43210"
-              />
-               {errors.phone && <p className="text-xs text-red-600">{errors.phone}</p>}
-            </div>
-
-            <div className="md:col-span-2 space-y-2">
-              <label className="text-sm font-medium text-gray-700">Drug License Number</label>
-              <input
-                type="text"
-                name="dl_number"
-                autoComplete="off"
-                value={formData.dl_number || ''}
-                onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-[#FFF9F5] focus:ring-2 focus:ring-[#FF9F6A] focus:border-transparent focus:outline-none transition-all"
-                placeholder="e.g. MH-MZ1-123456"
-              />
-              <p className="text-xs text-gray-500">This will be displayed on your invoices.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Location */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex items-center gap-3">
-            <div className="p-2 bg-purple-100 text-purple-600 rounded-lg">
-              <MapPin className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-semibold text-gray-900">Location</h2>
-              <p className="text-sm text-gray-500">Your shop's address details</p>
-            </div>
-          </div>
-          <div className="p-6 grid md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">City</label>
-              <input
-                type="text"
-                name="city"
-                autoComplete="off"
-                value={formData.city}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${errors.city ? 'border-red-500' : 'border-gray-200'}`}
-                placeholder="e.g. Mumbai"
-              />
-              {errors.city && <p className="text-xs text-red-600">{errors.city}</p>}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">State</label>
-              <input
-                type="text"
-                name="state"
-                autoComplete="off"
-                value={formData.state}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${errors.state ? 'border-red-500' : 'border-gray-200'}`}
-                placeholder="e.g. Maharashtra"
-              />
-              {errors.state && <p className="text-xs text-red-600">{errors.state}</p>}
-            </div>
-          </div>
-        </div>
-
-        {/* Preferences */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex items-center gap-3">
-            <div className="p-2 bg-orange-100 text-orange-600 rounded-lg">
-              <Bell className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-semibold text-gray-900">Preferences</h2>
-              <p className="text-sm text-gray-500">Customize your app experience</p>
-            </div>
-          </div>
-          <div className="p-6">
-            <div className="space-y-2 max-w-md">
-              <label className="text-sm font-medium text-gray-700">Expiry Alert Threshold (Days)</label>
-              <div className="relative">
-                <input
-                  type="number"
-                  name="expiry_threshold_days"
-                  value={formData.expiry_threshold_days}
-                  onChange={handleChange}
-                  min="1"
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
-                />
-                <span className="absolute right-4 top-2.5 text-sm text-gray-400">days</span>
-              </div>
-              <p className="text-xs text-gray-500">
-                You will be warned when medicines are expiring within this many days.
-              </p>
-            </div>
-
-            <div className="space-y-2 max-w-md mt-6">
-              <label className="text-sm font-medium text-gray-700">Low Stock Threshold (Packets)</label>
-              <div className="relative">
-                <input
-                  type="number"
-                  name="low_stock_threshold"
-                  value={formData.low_stock_threshold}
-                  onChange={handleChange}
-                  min="1"
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
-                />
-                <span className="absolute right-4 top-2.5 text-sm text-gray-400">units</span>
-              </div>
-              <p className="text-xs text-gray-500">
-                Medicines with stock packets below this level will be marked as "Low Stock".
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Submit Action */}
-        <div className="flex justify-end pt-4">
-          <button
-            type="submit"
-            disabled={saving}
-            className={`
-              flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium
-              hover:bg-blue-700 focus:ring-4 focus:ring-blue-100 transition-all
-              ${saving ? 'opacity-70 cursor-not-allowed' : ''}
-            `}
-          >
-            {saving ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <Save className="w-5 h-5" />
-                Save Changes
-              </>
-            )}
-          </button>
-        </div>
-      </form>
-      <SuccessModal
-        isOpen={successModal.isOpen}
-        onClose={() => setSuccessModal(prev => ({ ...prev, isOpen: false }))}
-        title={successModal.title}
-        message={successModal.message}
-      />
     </div>
   );
 }

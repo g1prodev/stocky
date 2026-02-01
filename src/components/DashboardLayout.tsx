@@ -100,7 +100,13 @@ const DashboardLayout = () => {
     <div className="min-h-screen bg-brand-bg flex font-sans">
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-64 bg-white/80 backdrop-blur-md border-r border-white shadow-soft transform transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:flex md:flex-col",
+        // Base (Mobile): Fixed, full height, transition setup
+        "fixed inset-y-0 left-0 z-50 w-64 h-screen bg-white/80 backdrop-blur-md border-r border-white shadow-soft transform transition-transform duration-200 ease-in-out",
+
+        // Desktop (md): Sticky (stops scrolling), sticks to top, stays visible
+        "md:translate-x-0 md:sticky md:top-0",
+
+        // Toggle logic for mobile menu
         isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
       )}>
         <div className="h-20 flex items-center px-8">
@@ -134,7 +140,7 @@ const DashboardLayout = () => {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-gray-100">
+        <div className="p-4 border-t border-gray-100 bottom-0 absolute">
           <button
             onClick={handleLogout}
             className="flex items-center w-full px-4 py-3 text-sm font-bold text-red-500 rounded-2xl hover:bg-red-50 transition-colors"
