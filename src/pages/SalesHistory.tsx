@@ -185,6 +185,7 @@ const SalesHistory = () => {
       doc.text(`Mode: ${bill.payment_mode || 'Cash'}`, 120, startY + 22);
       doc.text(`Time: ${format(new Date(bill.created_at), 'hh:mm a')}`, 120, startY + 28);
 
+
       // --- TABLE ---
       const tableColumn = ["Item", "Qty", "Price", "Total"];
       const tableRows = items?.map(item => [
@@ -231,31 +232,32 @@ const SalesHistory = () => {
       doc.setTextColor(40, 40, 40);
       doc.text(`Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, finalY + 10, { align: 'right' });
 
-      // --- SIGNATURE SECTION (LEFT SIDE) ---
-      const signatureY = finalY + 35;
+      // --- SIGNATURE SECTION (RIGHT SIDE, BELOW TOTAL) ---
+      const signatureY = finalY + 40;
 
-      // 1. Draw Line for Signature (Left Side)
+      // 1. Draw Line for Signature 
+      // Starting from (PageWidth - 65) to (PageWidth - 15) -> Length 50
       doc.setDrawColor(100, 100, 100);
-      doc.line(15, signatureY, 65, signatureY);
+      doc.line(pageWidth - 65, signatureY, pageWidth - 15, signatureY);
 
       // 2. "Authorized Signature" Text (Centered under line)
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 100, 100);
-      doc.text('Authorized Signature', 40, signatureY + 5, { align: 'center' });
-
-      // (Removed the "For ShopName" text as requested)
+      // Center of 65 and 15 is 40. So PageWidth - 40 is the center.
+      doc.text('Authorized Signature', pageWidth - 40, signatureY + 5, { align: 'center' });
 
       // --- BOTTOM THANK YOU ---
       doc.setFontSize(10);
       doc.setTextColor(150, 150, 150);
-      doc.text("Thank you for your business!", pageWidth / 2, pageHeight - 15, { align: 'center' });
+      doc.text("GET WELL SOON!", pageWidth / 2, signatureY + 20, { align: 'center' });
 
       doc.save(`Invoice_${bill.id.slice(0, 8)}.pdf`);
     } catch (error) {
       console.error('Error generating PDF:', error);
     }
   };
+
   const handleViewBill = (billId: string) => {
     setSelectedBillId(billId);
     setIsModalOpen(true);

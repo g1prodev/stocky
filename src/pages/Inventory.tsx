@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Trash2, Package, Calendar } from 'lucide-react';
+import { Plus, Search, Trash2, Package, Calendar, Pill } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine } from '../types';
 import AddMedicineModal from '../components/AddMedicineModal';
@@ -232,6 +232,16 @@ const Inventory = () => {
                     </span>
                     <span className={cn("font-bold", isLowStock ? "text-amber-600" : "text-gray-800")}>
                       {med.stock_packets} <span className="text-xs font-normal text-gray-500">Box</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-sm bg-brand-bg/50 p-3 rounded-xl">
+                    <span className="text-gray-500 flex items-center gap-1.5">
+                      <Pill className="h-4 w-4 text-brand-primary-start" />
+                      Loose
+                    </span>
+                    <span className={cn("font-bold", isLowStock ? "text-amber-600" : "text-gray-800")}>
+                      {med.stock_loose} <span className="text-xs font-normal text-gray-500">Box</span>
                     </span>
                   </div>
 
