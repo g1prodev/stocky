@@ -103,7 +103,7 @@ const Billing = () => {
     // Check stock
     const currentQtyInCart = existingItem ? existingItem.cartQuantity : 0;
     
-    if (currentQtyInCart + 1 > medicine.stock_packets) {
+    if (currentQtyInCart + 1 > getTotalStock(medicine)) {
          setMessage({ type: 'error', text: `Insufficient stock for ${medicine.name}` });
          setTimeout(() => setMessage(null), 3000);
          return;
@@ -224,8 +224,11 @@ const Billing = () => {
   };
 
   const getTotalStock = (med: Medicine) => {
-      // Simplified total units calculation
-      return med.stock_packets; 
+    // Calculate total individual tablets
+    const ratio = med.units_per_packet || 10; // Default to 10 pills per strip
+    const totalTablets = (med.stock_packets * ratio) + med.stock_loose;
+
+    return totalTablets;
   };
 
   return (
