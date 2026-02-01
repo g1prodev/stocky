@@ -1,6 +1,9 @@
 import { supabase } from './supabase';
 import { format, startOfDay } from 'date-fns';
 
+/**
+ * @deprecated Use supabase.rpc('generate_invoice_number') instead.
+ */
 export async function getNewInvoiceNumber(): Promise<string> {
   const today = new Date();
   const todayStr = format(today, 'yyyyMMdd');
@@ -44,7 +47,7 @@ export async function getNewInvoiceNumber(): Promise<string> {
     }
 
     // Format new serial
-    const serialStr = nextSerial.toString().padStart(3, '0');
+    const serialStr = nextSerial.toString().padStart(6, '0');
     return `INV-${todayStr}-${timeStr}-${serialStr}`;
 
   } catch (error) {

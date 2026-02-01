@@ -105,88 +105,110 @@ const SalesHistory = () => {
 
       const doc = new jsPDF();
       const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
 
+      // --- 1. DEFINE THE TEMPLATE DRAWING FUNCTION ---
+      // This function draws the Header, Customer Info, and Footer on ANY given page.
+      const drawPageTemplate = (doc: jsPDF) => {
+        // --- 1. HEADER BACKGROUND ---
+        doc.setFillColor(249, 250, 251);
+        doc.rect(0, 0, pageWidth, 40, 'F');
 
-      // --- HEADER BACKGROUND ---
-      doc.setFillColor(249, 250, 251);
-      doc.rect(0, 0, pageWidth, 40, 'F');
+        // --- 2. SHOP DETAILS (Left) ---
+        doc.setFontSize(22);
+        doc.setTextColor(40, 40, 40);
+        doc.setFont('helvetica', 'bold');
+        doc.text(shopDetails?.shop_name || 'Stocky Pharmacy', 15, 20);
 
-      // --- SHOP DETAILS (Left) ---
-      doc.setFontSize(22);
-      doc.setTextColor(40, 40, 40);
-      doc.setFont('helvetica', 'bold');
-      doc.text(shopDetails?.shop_name || 'Stocky Pharmacy', 15, 20);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 100, 100);
 
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 100, 100);
+        let yPos = 26;
+        if (shopDetails?.city) {
+          doc.text(`${shopDetails.city}, ${shopDetails.state || ''}`, 15, yPos);
+          yPos += 5;
+        }
+        if (shopDetails?.phone) {
+          doc.text(`Phone: ${shopDetails.phone}`, 15, yPos);
+          yPos += 5;
+        }
+        if (shopDetails?.dl_number) {
+          doc.text(`DL No: ${shopDetails.dl_number}`, 15, yPos);
+        }
 
-      let yPos = 26;
-      if (shopDetails?.city) {
-        doc.text(`${shopDetails.city}, ${shopDetails.state || ''}`, 15, yPos);
-        yPos += 5;
-      }
-      if (shopDetails?.phone) {
-        doc.text(`Phone: ${shopDetails.phone}`, 15, yPos);
-        yPos += 5;
-      }
-      if (shopDetails?.dl_number) {
-        doc.text(`DL No: ${shopDetails.dl_number}`, 15, yPos);
-      }
+        // --- 3. INVOICE LABEL (Right) ---
+        doc.setFontSize(24);
+        doc.setTextColor(200, 200, 200);
+        doc.setFont('helvetica', 'bold');
+        doc.text('INVOICE', pageWidth - 15, 20, { align: 'right' });
 
-      // --- INVOICE LABEL (Right) ---
-      doc.setFontSize(24);
-      doc.setTextColor(200, 200, 200);
-      doc.setFont('helvetica', 'bold');
-      doc.text('INVOICE', pageWidth - 15, 20, { align: 'right' });
+        doc.setFontSize(10);
+        doc.setTextColor(80, 80, 80);
+        doc.text(`#${bill.invoice_number || bill.id.slice(0, 8)}`, pageWidth - 15, 28, { align: 'right' });
+        doc.text(format(new Date(bill.created_at), 'dd MMM yyyy'), pageWidth - 15, 33, { align: 'right' });
 
-      doc.setFontSize(10);
-      doc.setTextColor(80, 80, 80);
-      doc.text(`#${bill.invoice_number || bill.id.slice(0, 8)}`, pageWidth - 15, 28, { align: 'right' });
-      doc.text(format(new Date(bill.created_at), 'dd MMM yyyy'), pageWidth - 15, 33, { align: 'right' });
+        // --- 4. SEPARATOR ---
+        doc.setDrawColor(220, 220, 220);
+        doc.line(15, 45, pageWidth - 15, 45);
 
-      // --- SEPARATOR ---
-      doc.setDrawColor(220, 220, 220);
-      doc.line(15, 45, pageWidth - 15, 45);
+        // --- 5 & 6. BILL TO SECTION (Customer Box) ---
+        const startY = 55;
 
-      // --- BILL TO SECTION ---
-      const startY = 55;
+        // Box for Customer
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(230, 230, 230);
+        doc.roundedRect(15, startY, 90, 35, 2, 2, 'S');
 
-      // Box for Customer
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(230, 230, 230);
-      doc.roundedRect(15, startY, 90, 35, 2, 2, 'S');
+        doc.setFontSize(9);
+        doc.setTextColor(150, 150, 150);
+        doc.text('BILL TO', 20, startY + 8);
 
-      doc.setFontSize(9);
-      doc.setTextColor(150, 150, 150);
-      doc.text('BILL TO', 20, startY + 8);
+        doc.setFontSize(12);
+        doc.setTextColor(40, 40, 40);
+        doc.setFont('helvetica', 'bold');
+        doc.text(bill.customer_name, 20, startY + 16);
 
-      doc.setFontSize(12);
-      doc.setTextColor(40, 40, 40);
-      doc.setFont('helvetica', 'bold');
-      doc.text(bill.customer_name, 20, startY + 16);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(80, 80, 80);
+        if (bill.customer_phone) doc.text(`Phone: ${bill.customer_phone}`, 20, startY + 24);
+        if (bill.doctor_name) doc.text(`Dr. Ref: ${bill.doctor_name}`, 20, startY + 30);
 
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(80, 80, 80);
-      if (bill.customer_phone) doc.text(`Phone: ${bill.customer_phone}`, 20, startY + 24);
-      if (bill.doctor_name) doc.text(`Dr. Ref: ${bill.doctor_name}`, 20, startY + 30);
+        // --- 7. PAYMENT INFO (Right) ---
+        doc.roundedRect(115, startY, pageWidth - 130, 35, 2, 2, 'S');
 
-      // --- PAYMENT INFO (Right) ---
-      doc.roundedRect(115, startY, pageWidth - 130, 35, 2, 2, 'S');
+        doc.setFontSize(9);
+        doc.setTextColor(150, 150, 150);
+        doc.text('PAYMENT INFO', 120, startY + 8);
 
-      doc.setFontSize(9);
-      doc.setTextColor(150, 150, 150);
-      doc.text('PAYMENT INFO', 120, startY + 8);
+        doc.setFontSize(10);
+        doc.setTextColor(60, 60, 60);
+        doc.text(`Status: Paid`, 120, startY + 16);
+        doc.text(`Mode: ${bill.payment_mode || 'Cash'}`, 120, startY + 22);
+        doc.text(`Time: ${format(new Date(bill.created_at), 'hh:mm a')}`, 120, startY + 28);
 
-      doc.setFontSize(10);
-      doc.setTextColor(60, 60, 60);
-      doc.text(`Status: Paid`, 120, startY + 16);
-      doc.text(`Mode: ${bill.payment_mode || 'Cash'}`, 120, startY + 22);
-      doc.text(`Time: ${format(new Date(bill.created_at), 'hh:mm a')}`, 120, startY + 28);
+        // --- 8. SIGNATURE SECTION (Bottom) ---
+        // We put this at the absolute bottom of the page area
+        const signatureY = pageHeight - 40;
 
+        doc.setDrawColor(100, 100, 100);
+        doc.line(pageWidth - 65, signatureY, pageWidth - 15, signatureY);
 
-      // --- TABLE ---
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 100, 100);
+        doc.text('Authorized Signature', pageWidth - 40, signatureY + 5, { align: 'center' });
+
+        // --- 9. THANK YOU MESSAGE (Bottom Center) ---
+        const thankYouY = signatureY + 25;
+        doc.setFontSize(10);
+        doc.setTextColor(150, 150, 150);
+        const footerMsg = shopDetails?.bill_footer_message || "Thank you for your business!";
+        doc.text(footerMsg, pageWidth / 2, thankYouY, { align: 'center' });
+      };
+
+      // --- 2. PREPARE TABLE DATA ---
       const tableColumn = ["Item", "Qty", "Price", "Total"];
       const tableRows = items?.map(item => [
         item.medicine_name,
@@ -195,10 +217,10 @@ const SalesHistory = () => {
         `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
       ]);
 
+      // --- 3. GENERATE TABLE WITH HOOKS ---
       autoTable(doc, {
         head: [tableColumn],
         body: tableRows,
-        startY: startY + 45,
         theme: 'plain',
         headStyles: {
           fillColor: [245, 245, 245],
@@ -217,42 +239,40 @@ const SalesHistory = () => {
           2: { cellWidth: 30, halign: 'right' },
           3: { cellWidth: 30, halign: 'right' }
         },
+        // --- CRITICAL MARGIN SETTINGS ---
+        // top: 95 -> Leaves space for Header + Bill To box on EVERY page
+        // bottom: 50 -> Leaves space for Signature + Thank You on EVERY page
+        margin: { top: 95, bottom: 50 },
+
+        // --- THE MAGIC HOOK ---
+        didDrawPage: () => {
+          // This runs for EVERY page automatically (Page 1, 2, 3...)
+          // We redraw the entire template background on each page.
+          drawPageTemplate(doc);
+        },
       });
 
-      // --- FOOTER & TOTALS ---
-      const finalY = (doc as any).lastAutoTable.finalY + 10;
+      // --- 4. DRAW GRAND TOTAL (After Table) ---
+      // We need to check where the table ended to place the "Total"
+      // If the table ended very close to the bottom margin, we add a page.
+      let finalY = (doc as any).lastAutoTable.finalY + 10;
+
+      // If finalY is too close to the footer area (pageHeight - 50), add a new page
+      if (finalY > pageHeight - 60) {
+        doc.addPage();
+        drawPageTemplate(doc); // Draw template on the new final page
+        finalY = 105; // Reset Y position (below the header margin)
+      }
 
       // Divider Line
       doc.setDrawColor(220, 220, 220);
       doc.line(15, finalY, pageWidth - 15, finalY);
 
-      // Grand Total
+      // Grand Total Text
       doc.setFontSize(14);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(40, 40, 40);
       doc.text(`Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, finalY + 10, { align: 'right' });
-
-      // --- SIGNATURE SECTION (RIGHT SIDE) ---
-      const signatureY = finalY + 40;
-
-      doc.setDrawColor(100, 100, 100);
-      doc.line(pageWidth - 65, signatureY, pageWidth - 15, signatureY);
-
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 100, 100);
-      doc.text('Authorized Signature', pageWidth - 40, signatureY + 5, { align: 'center' });
-
-      // --- BOTTOM THANK YOU ---
-      const thankYouY = signatureY + 25;
-
-      doc.setFontSize(10);
-      doc.setTextColor(150, 150, 150);
-
-      // USE THE SAVED MESSAGE OR FALLBACK TO DEFAULT
-      const footerMsg = shopDetails?.bill_footer_message || "Thank you for your business!";
-
-      doc.text(footerMsg, pageWidth / 2, thankYouY, { align: 'center' });
 
       doc.save(`Invoice_${bill.id.slice(0, 8)}.pdf`);
     } catch (error) {

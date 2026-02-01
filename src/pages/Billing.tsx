@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
+import { format } from 'date-fns';
 import { Search, Trash2, ShoppingCart, Save, Plus, Loader2, User, Phone, Stethoscope, CreditCard, AlertCircle, Receipt } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine, CartItem } from '../types';
 import { cn } from '../lib/utils';
-import { getNewInvoiceNumber } from '../lib/billUtils';
+// import { getNewInvoiceNumber } from '../lib/billUtils';
 import SuccessModal from '../components/SuccessModal';
 import { triggerLowStockAlert } from '../lib/notificationUtils';
 import { Card } from '../components/ui/Card';
@@ -165,7 +166,26 @@ const Billing = () => {
     setMessage(null);
 
     try {
-      const invoiceNumber = await getNewInvoiceNumber();
+      // Hybrid Approach: server gives sequence, client formats with local time
+      const now = new Date();
+      // 1. Get Date Key for DB (YYYY-MM-DD)
+      const dateKey = format(now, 'yyyy-MM-dd');
+      
+      // 2. call RPC to get next sequence integer
+      const { data: sequence, error: seqError } = await supabase.rpc('get_next_invoice_sequence', { 
+        date_input: dateKey 
+      });
+
+      if (seqError) throw new Error("Failed to get invoice sequence: " + seqError.message);
+      if (sequence === null || sequence === undefined) throw new Error("No sequence returned from server");
+
+      // 3. Format locally: INV-YYYYMMDD-HHmm-SEQUENCE
+      const dateStr = format(now, 'yyyyMMdd');
+      const timeStr = format(now, 'HHmm');
+      const seqStr = sequence.toString().padStart(6, '0');
+      
+      const invoiceNumber = `INV-${dateStr}-${timeStr}-${seqStr}`;
+
       const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * item.cartQuantity), 0);
 
       const { error } = await supabase.rpc('create_bill_transaction', {
