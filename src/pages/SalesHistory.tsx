@@ -232,25 +232,23 @@ const SalesHistory = () => {
       doc.setTextColor(40, 40, 40);
       doc.text(`Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, finalY + 10, { align: 'right' });
 
-      // --- SIGNATURE SECTION (RIGHT SIDE, BELOW TOTAL) ---
+      // --- SIGNATURE SECTION (RIGHT SIDE) ---
       const signatureY = finalY + 40;
 
-      // 1. Draw Line for Signature 
-      // Starting from (PageWidth - 65) to (PageWidth - 15) -> Length 50
       doc.setDrawColor(100, 100, 100);
       doc.line(pageWidth - 65, signatureY, pageWidth - 15, signatureY);
 
-      // 2. "Authorized Signature" Text (Centered under line)
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 100, 100);
-      // Center of 65 and 15 is 40. So PageWidth - 40 is the center.
       doc.text('Authorized Signature', pageWidth - 40, signatureY + 5, { align: 'center' });
 
-      // --- BOTTOM THANK YOU ---
+      // --- BOTTOM GET WELL SOON (Centered below Signature) ---
+      const messageY = signatureY + 25; // Push it down below the signature block
+
       doc.setFontSize(10);
       doc.setTextColor(150, 150, 150);
-      doc.text("GET WELL SOON!", pageWidth / 2, signatureY + 20, { align: 'center' });
+      doc.text("GET WELL SOON!!!", pageWidth / 2, messageY, { align: 'center' });
 
       doc.save(`Invoice_${bill.id.slice(0, 8)}.pdf`);
     } catch (error) {
