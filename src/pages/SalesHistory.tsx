@@ -105,7 +105,7 @@ const SalesHistory = () => {
 
       const doc = new jsPDF();
       const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
+
 
       // --- HEADER BACKGROUND ---
       doc.setFillColor(249, 250, 251);
