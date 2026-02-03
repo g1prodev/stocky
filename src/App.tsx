@@ -13,6 +13,7 @@ import Billing from './pages/Billing';
 import Dashboard from './pages/Dashboard';
 import SalesHistory from './pages/SalesHistory';
 import Returns from './pages/Returns';
+import FinancialAnalytics from './pages/FinancialAnalytics';
 import Settings from './pages/Settings';
 import Notifications from './pages/Notifications';
 
@@ -113,7 +114,7 @@ function AppContent() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="sales-history" element={<SalesHistory />} />
           <Route path="returns" element={<Returns />} />
-          <Route path="returns" element={<Returns />} />
+          <Route path="financial" element={<FinancialAnalytics />} />
           <Route path="settings" element={<Settings />} />
           <Route path="notifications" element={<Notifications />} />
           

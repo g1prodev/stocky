@@ -20,6 +20,7 @@ const Returns = () => {
   const [selectedMedicine, setSelectedMedicine] = useState<Medicine | null>(null);
   const [returnPackets, setReturnPackets] = useState<string>('');
   const [returnLoose, setReturnLoose] = useState<string>('');
+  const [returnRate, setReturnRate] = useState<string>('');
   const [returnReason, setReturnReason] = useState<string>('Expired');
 
   const [thresholdDays, setThresholdDays] = useState(60);
@@ -89,6 +90,7 @@ const Returns = () => {
     setSelectedMedicine(medicine);
     setReturnPackets('');
     setReturnLoose('');
+    setReturnRate('');
     setReturnReason('Expired');
     setModalError(null);
     setIsReturnModalOpen(true);
@@ -100,6 +102,7 @@ const Returns = () => {
 
         const packets = parseInt(returnPackets || '0');
         const loose = parseInt(returnLoose || '0');
+        const rate = parseFloat(returnRate || '0');
 
         if (packets === 0 && loose === 0) {
             setModalError('Please enter a quantity to return.');
@@ -111,8 +114,16 @@ const Returns = () => {
             return;
         }
 
+        if (rate <= 0) {
+             setModalError('Please enter a valid return rate.');
+             return;
+        }
+
+        const totalUnits = (packets * selectedMedicine.units_per_packet) + loose;
+        const totalRefund = totalUnits * rate;
+
         try {
-            // 0. GET CURRENT USER (Crucial Step!)
+            // 0. GET CURRENT USER
             const { data: { user } } = await supabase.auth.getUser();
 
             if (!user) {
@@ -120,43 +131,35 @@ const Returns = () => {
                 return;
             }
 
-            // 1. Insert into returns table (With user_id)
-            const { error: insertError } = await supabase
-                .from('returns')
-                .insert({
-                    user_id: user.id, // <--- ADD THIS LINE
-                    medicine_name: selectedMedicine.name,
-                    batch_no: selectedMedicine.batch_no,
-                    quantity_returned_packets: packets,
-                    quantity_returned_loose: loose,
-                    reason: returnReason,
-                    return_date: new Date().toISOString()
-                });
+            // 1. Call RPC for Atomic Transaction
+            // create_return_transaction_v3 handles:
+            // - Locking stock
+            // - Inserting return record
+            // - Capturing purchase_price snapshot
+            // - Capturing return_rate
+            // - Updating medicine stock
+            
+            const { error } = await supabase.rpc('create_return_transaction_v3', {
+              p_user_id: user.id,
+              p_medicine_id: selectedMedicine.id.toString(),
+              p_medicine_name: selectedMedicine.name,
+              p_batch_no: selectedMedicine.batch_no,
+              p_quantity_packets: packets,
+              p_quantity_loose: loose,
+              p_return_rate: rate,
+              p_total_refund_amount: totalRefund,
+              p_reason: returnReason
+            });
 
-            if (insertError) throw insertError;
-
-            // 2. Update medicines table
-            const newPackets = selectedMedicine.stock_packets - packets;
-            const newLoose = selectedMedicine.stock_loose - loose;
-
-            const { error: updateError } = await supabase
-                .from('medicines')
-                .update({
-                    stock_packets: newPackets,
-                    stock_loose: newLoose
-                })
-                .eq('id', selectedMedicine.id);
-
-            if (updateError) throw updateError;
+            if (error) throw error;
 
             // 3. Update local state
             setIsReturnModalOpen(false);
             fetchExpiringMedicines();
-            setMessage({ type: 'success', text: 'Return processed successfully' });
+            setMessage({ type: 'success', text: `Return processed successfully. Refund: ₹${totalRefund.toFixed(2)}` });
             setTimeout(() => setMessage(null), 3000);
 
         } catch (error: any) {
-            // console.error('Error processing return:', error.message);
             setModalError('Failed to process return: ' + error.message);
         }
     };
@@ -385,6 +388,29 @@ const Returns = () => {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                     placeholder={`Max: ${selectedMedicine.stock_loose}`}
                   />
+                </div>
+
+                 <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Return Rate (Per Unit)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={returnRate}
+                    onChange={(e) => setReturnRate(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                    placeholder="Enter rate per unit"
+                  />
+                  {returnRate && (
+                      <p className="text-xs text-green-600 mt-1 font-medium">
+                          Calculated Refund: ₹
+                          {(
+                              ((parseInt(returnPackets || '0') * selectedMedicine.units_per_packet) + parseInt(returnLoose || '0')) * parseFloat(returnRate)
+                          ).toFixed(2)}
+                      </p>
+                  )}
                 </div>
               </div>
 

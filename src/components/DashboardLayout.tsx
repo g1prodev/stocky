@@ -12,7 +12,8 @@ import {
   Menu,
   X,
   User,
-  History
+  History,
+  DollarSign
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { checkInventoryNotifications } from '../lib/inventoryUtils';
@@ -91,6 +92,7 @@ const DashboardLayout = () => {
     { icon: Package, label: 'Inventory', path: '/inventory' },
     { icon: History, label: 'Sales History', path: '/sales-history' },
     { icon: RotateCcw, label: 'Returns', path: '/returns' },
+    { icon: DollarSign, label: 'Financial', path: '/financial' },
     { icon: Settings, label: 'Settings', path: '/settings' },
   ];
 

@@ -14,12 +14,13 @@ export interface Medicine {
   location: string;
   purchased_from: string;
   company: string;
+  investment_status?: 'pending' | 'approved' | 'rejected';
+  total_quantity_added?: number;
   created_at?: string;
 }
 
 export interface MedicineInsert extends Omit<Medicine, 'id' | 'created_at'> { }
 
-// ... existing code ...
 export interface CartItem extends Medicine {
   cartQuantity: number;
   sellingPrice: number;
@@ -28,9 +29,11 @@ export interface CartItem extends Medicine {
 export interface BillItem {
   id?: string;
   bill_id: string;
+  medicine_id: string; // Added to match schema
   medicine_name: string;
   quantity: number;
   selling_price: number;
+  purchase_price?: number; // Snapshot
   created_at?: string;
 }
 
@@ -40,8 +43,9 @@ export interface Bill {
   customer_phone?: string;
   doctor_name?: string;
   total_amount: number;
+  total_profit?: number; // Added to match schema
   payment_mode: string;
-  status: string;
+  profit_status?: 'pending' | 'approved' | 'rejected';
   created_at: string;
   invoice_number?: string;
   seller_dl_number?: string;
@@ -67,10 +71,25 @@ export interface Profile {
 
 export interface Return {
   id: string;
+  user_id?: string;
   medicine_name: string;
   batch_no: string;
   quantity_returned_packets: number;
   quantity_returned_loose: number;
+  return_rate?: number;
+  purchase_price?: number; // Snapshot
+  total_refund_amount?: number;
   reason: string;
+  status: string; // Inventory status
+  financial_status?: 'pending' | 'approved' | 'rejected';
   return_date: string;
+}
+
+export interface CustomerReturn {
+    id: string;
+    bill_id: string;
+    medicine_id: string;
+    refund_amount: number;
+    financial_status: 'pending' | 'approved' | 'rejected';
+    created_at: string;
 }
