@@ -25,7 +25,7 @@ interface PendingReturn extends Return {
 
 const FinancialAnalytics = () => {
     const [activeTab, setActiveTab] = useState<'pending' | 'reports'>('pending');
-    const [loading, setLoading] = useState(true);
+
 
     // Pending State
     const [pendingInvestments, setPendingInvestments] = useState<PendingInvestment[]>([]);
@@ -44,7 +44,7 @@ const FinancialAnalytics = () => {
     }, [activeTab]);
 
     const fetchData = async () => {
-        setLoading(true);
+
         try {
             if (activeTab === 'pending') {
                 await Promise.all([
@@ -58,7 +58,7 @@ const FinancialAnalytics = () => {
         } catch (error) {
             console.error('Error fetching financial data:', error);
         } finally {
-            setLoading(false);
+
         }
     };
 
@@ -150,7 +150,7 @@ const FinancialAnalytics = () => {
     // --- ACTIONS ---
 
     const handleBulkAction = async (type: 'investments' | 'bills' | 'returns', action: 'approve' | 'reject') => {
-        setLoading(true);
+
         try {
             const status = action === 'approve' ? 'approved' : 'rejected';
 
@@ -175,7 +175,7 @@ const FinancialAnalytics = () => {
         } catch (e) {
             console.error(e);
         } finally {
-            setLoading(false);
+
         }
     };
 
