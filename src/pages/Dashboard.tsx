@@ -153,7 +153,9 @@ const Dashboard = () => {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card variant="gradient" className="p-6 relative overflow-hidden">
+        <Card variant="gradient" className="p-6 relative overflow-hidden cursor-pointer hover:scale-[1.02] transition-transform"
+          onClick={() => window.location.href = '/financial'}
+        >
           <div className="relative z-10">
             <p className="text-white/80 font-medium mb-1">Today's Sales</p>
             <h3 className="text-3xl font-bold text-white">₹{stats.todaySales.toLocaleString()}</h3>
@@ -164,7 +166,9 @@ const Dashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-6 flex items-center justify-between">
+        <Card className="p-6 flex items-center justify-between cursor-pointer hover:scale-[1.02] transition-transform"
+        onClick={() => window.location.href = '/sales-history'}
+        >
           <div>
             <p className="text-gray-500 font-medium mb-1">Bills Created</p>
             <h3 className="text-2xl font-bold text-gray-800">{stats.todayBills}</h3>

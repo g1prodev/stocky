@@ -7,7 +7,8 @@ import {
 import { supabase } from '../lib/supabase';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { format } from 'date-fns';
+import DatePicker from '../components/ui/DatePicker';
+import { format, startOfDay, endOfDay, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import { type Medicine, type Bill, type Return } from '../types';
 
 // Extended Interfaces for UI State
@@ -32,34 +33,146 @@ const FinancialAnalytics = () => {
     const [pendingBills, setPendingBills] = useState<PendingBill[]>([]);
     const [pendingReturns, setPendingReturns] = useState<PendingReturn[]>([]);
 
-    // Report Metrics
-    const [lifetimeInvestment, setLifetimeInvestment] = useState(0);
-    const [approvedSalesCost, setApprovedSalesCost] = useState(0);
-    const [approvedReturnsCost, setApprovedReturnsCost] = useState(0);
-    const [totalSalesProfit, setTotalSalesProfit] = useState(0);
-    const [totalReturnImpact, setTotalReturnImpact] = useState(0);
+    // Master Data (Fetch Once)
+    const [masterInvestments, setMasterInvestments] = useState<any[]>([]);
+    const [masterBills, setMasterBills] = useState<any[]>([]);
+    const [masterReturns, setMasterReturns] = useState<any[]>([]);
+    const [isLoadingMaster, setIsLoadingMaster] = useState(false);
+    const [hasFetchedMaster, setHasFetchedMaster] = useState(false);
 
+    // Filter Current State
+    const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({
+        start: startOfDay(new Date()), // Default to Today
+        end: endOfDay(new Date())
+    });
+
+    // Report Metrics (Derived)
+
+    const [liveStockValue, setLiveStockValue] = useState(0); // Static
+    const [totalInvestmentFiltered, setTotalInvestmentFiltered] = useState(0); // Dynamic
+    const [netProfitFiltered, setNetProfitFiltered] = useState(0); // Dynamic
+    const [salesProfitFiltered, setSalesProfitFiltered] = useState(0);
+    const [returnImpactFiltered, setReturnImpactFiltered] = useState(0);
+
+
+    // Effect 1: Initial Data Fetch (Only when tab changes to reports and not fetched yet)
     useEffect(() => {
-        fetchData();
+        if (activeTab === 'pending') {
+            fetchPendingData();
+        } else if (activeTab === 'reports' && !hasFetchedMaster) {
+            fetchMasterData();
+        }
     }, [activeTab]);
 
-    const fetchData = async () => {
-
-        try {
-            if (activeTab === 'pending') {
-                await Promise.all([
-                    fetchPendingInvestments(),
-                    fetchPendingBills(),
-                    fetchPendingReturns()
-                ]);
-            } else {
-                await fetchReportMetrics();
-            }
-        } catch (error) {
-            console.error('Error fetching financial data:', error);
-        } finally {
-
+    // Effect 2: Local Filtering & Calculation (Runs when dateRange or master data changes)
+    useEffect(() => {
+        if (activeTab === 'reports') {
+            calculateMetrics();
         }
+    }, [dateRange, masterInvestments, masterBills, masterReturns, activeTab]);
+
+    const fetchPendingData = async () => {
+        await Promise.all([
+            fetchPendingInvestments(),
+            fetchPendingBills(),
+            fetchPendingReturns()
+        ]);
+    };
+
+    const fetchMasterData = async () => {
+        setIsLoadingMaster(true);
+        try {
+            // 1. Fetch ALL Approved Investments
+            const { data: investments } = await supabase
+                .from('medicines')
+                .select('*')
+                .eq('investment_status', 'approved');
+
+            // 2. Fetch ALL Approved Bills
+            const { data: bills } = await supabase
+                .from('bills')
+                .select('*')
+                .eq('profit_status', 'approved');
+
+            // 3. Fetch ALL Approved Returns (with joined medicine info for units)
+            const { data: returns } = await supabase
+                .from('returns')
+                .select(`
+                    *,
+                    medicines!inner(units_per_packet)
+                `)
+                .eq('financial_status', 'approved');
+
+            setMasterInvestments(investments || []);
+            setMasterBills(bills || []);
+            setMasterReturns(returns || []);
+            setHasFetchedMaster(true);
+
+        } catch (error) {
+            console.error('Error fetching master data:', error);
+        } finally {
+            setIsLoadingMaster(false);
+        }
+    };
+
+    const calculateMetrics = () => {
+        // 1. Live Stock Value (STATIC - Uses Master Data)
+        // Formula: Lifetime Investment - Lifetime Sales Cost - Lifetime Return Cost
+
+        // Lifetime Investment
+        const totalInv = masterInvestments.reduce((acc, curr) => acc + (curr.purchase_price * (curr.total_quantity_added || 0)), 0);
+
+
+        // Lifetime Sales Cost (COGS)
+        const totalCOGS = masterBills.reduce((acc, curr) => acc + (curr.total_amount - curr.total_profit), 0);
+
+        // Lifetime Return Cost
+        let totalReturnCost = 0;
+        masterReturns.forEach((item: any) => {
+            const uPerPacket = item.medicines?.units_per_packet || 10;
+            // Replicating original math exactly:
+            const calcUnits = item.quantity_returned_loose + (item.quantity_returned_packets * uPerPacket);
+            const cost = calcUnits * (item.purchase_price || 0);
+            totalReturnCost += cost;
+        });
+
+        setLiveStockValue(totalInv - totalCOGS - totalReturnCost);
+
+
+        // --- DYNAMIC FILTERING ---
+        if (!dateRange.start || !dateRange.end) return;
+
+        // Helper to check date
+        const isInRange = (dateStr: string) => {
+            const d = new Date(dateStr);
+            return isWithinInterval(d, { start: dateRange.start!, end: dateRange.end! });
+        };
+
+        // Filter Lists
+        const filteredInvestments = masterInvestments.filter(i => isInRange(i.created_at));
+        const filteredBills = masterBills.filter(b => isInRange(b.created_at));
+        const filteredReturns = masterReturns.filter(r => isInRange(r.created_at));
+
+        // 2. Total Investment (Dynamic)
+        const dynInv = filteredInvestments.reduce((acc, curr) => acc + (curr.purchase_price * (curr.total_quantity_added || 0)), 0);
+        setTotalInvestmentFiltered(dynInv);
+
+        // 3. Net Profit (Dynamic)
+        // Profit from Bills
+        const dynProfit = filteredBills.reduce((acc, curr) => acc + curr.total_profit, 0);
+
+        // Return Impact
+        let dynReturnImpact = 0;
+        filteredReturns.forEach((item: any) => {
+            const uPerPacket = item.medicines?.units_per_packet || 10;
+            const totalUnits = (item.quantity_returned_packets * uPerPacket) + item.quantity_returned_loose;
+            const impact = (item.return_rate - item.purchase_price) * totalUnits;
+            dynReturnImpact += impact;
+        });
+
+        setSalesProfitFiltered(dynProfit);
+        setReturnImpactFiltered(dynReturnImpact);
+        setNetProfitFiltered(dynProfit + dynReturnImpact);
     };
 
     // --- FETCHING LOGIC ---
@@ -80,72 +193,7 @@ const FinancialAnalytics = () => {
         setPendingReturns(data || []);
     };
 
-    const fetchReportMetrics = async () => {
-        // 1. Lifetime Investment (Approved only)
-        // Formula: Sum of (purchase_price * total_quantity_added) WHERE investment_status = 'approved' NOT rejected
-        // Note: "rejected" items are excluded entirely from math.
-        const { data: invData } = await supabase
-            .from('medicines')
-            .select('purchase_price, total_quantity_added')
-            .eq('investment_status', 'approved'); // Explicitly approved
 
-        const totalInv = (invData || []).reduce((acc, curr) => acc + (curr.purchase_price * (curr.total_quantity_added || 0)), 0);
-        setLifetimeInvestment(totalInv);
-
-        // 2. Approved Sales Cost (COGS) - Simple: total_amount - total_profit
-        const { data: approvedBills } = await supabase
-            .from('bills')
-            .select('total_amount, total_profit')
-            .eq('profit_status', 'approved');
-
-        const totalCOGS = (approvedBills || []).reduce((acc, curr) => {
-            return acc + (curr.total_amount - curr.total_profit);
-        }, 0);
-        setApprovedSalesCost(totalCOGS);
-
-
-        const { data: returnItems } = await supabase
-            .from('returns')
-            .select('purchase_price, quantity_returned_packets, quantity_returned_loose, units_per_packet')
-            .select(`
-            purchase_price,
-            quantity_returned_packets,
-            quantity_returned_loose,
-            return_rate,
-            financial_status,
-            medicines!inner(units_per_packet)
-        `)
-            .eq('financial_status', 'approved');
-
-        let returnCost = 0;
-        let returnImpact = 0;
-
-        (returnItems || []).forEach((item: any) => {
-            const unitsPerPacket = item.medicines?.units_per_packet || 10;
-            const totalPackets = item.quantity_returned_loose + (item.quantity_returned_packets * unitsPerPacket);
-
-            const cost = totalPackets * (item.purchase_price || 0);
-            returnCost += cost;
-
-            const totalUnits = (item.quantity_returned_packets * unitsPerPacket) + item.quantity_returned_loose;
-
-            const impact = (item.return_rate - item.purchase_price) * totalUnits;
-
-            returnImpact += impact;
-            // setApprovedReturnsCost(acc => acc + cost); // Removed accumulation bug
-        });
-        setApprovedReturnsCost(returnCost);
-        setTotalReturnImpact(returnImpact);
-
-        // 4. Sales Profit (Approved)
-        const { data: billsProfit } = await supabase
-            .from('bills')
-            .select('total_profit')
-            .eq('profit_status', 'approved');
-
-        const totalProfit = (billsProfit || []).reduce((acc, curr) => acc + curr.total_profit, 0);
-        setTotalSalesProfit(totalProfit);
-    };
 
     // --- ACTIONS ---
 
@@ -179,6 +227,7 @@ const FinancialAnalytics = () => {
         }
     };
 
+
     const toggleSelectAll = (type: 'investments' | 'bills' | 'returns', check: boolean) => {
         if (type === 'investments') {
             setPendingInvestments(prev => prev.map(i => ({ ...i, selected: check })));
@@ -202,21 +251,21 @@ const FinancialAnalytics = () => {
     // --- RENDER HELPERS ---
 
     const renderSection = (title: string, data: any[], type: 'investments' | 'bills' | 'returns', renderRow: (item: any) => React.ReactNode) => (
-        <Card className="mb-6 overflow-hidden">
-            <div className="p-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
-                <div className="flex items-center gap-3">
+        <Card className="mb-8 overflow-hidden rounded-3xl shadow-soft border-none bg-white">
+            <div className="p-6 bg-white border-b border-gray-100 flex justify-between items-center">
+                <div className="flex items-center gap-4">
                     <input
                         type="checkbox"
                         onChange={(e) => toggleSelectAll(type, e.target.checked)}
-                        className="rounded border-gray-300 w-4 h-4"
+                        className="rounded-lg border-gray-300 w-5 h-5 text-brand-secondary focus:ring-brand-secondary"
                     />
-                    <h3 className="font-semibold text-gray-700">{title} <span className="text-gray-400 text-sm font-normal">({data.length})</span></h3>
+                    <h3 className="font-bold text-xl text-gray-800">{title} <span className="text-gray-400 text-sm font-normal ml-2">({data.length})</span></h3>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-3">
                     <Button
                         size="sm"
-                        variant="outline"
-                        className="text-red-600 hover:bg-red-50 border-red-200"
+                        variant="ghost"
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600 rounded-xl px-4"
                         onClick={() => handleBulkAction(type, 'reject')}
                         disabled={!data.some(i => i.selected)}
                     >
@@ -224,7 +273,7 @@ const FinancialAnalytics = () => {
                     </Button>
                     <Button
                         size="sm"
-                        className="bg-green-600 hover:bg-green-700 text-white"
+                        className="bg-brand-secondary hover:opacity-90 text-white rounded-xl shadow-md shadow-green-100 px-6"
                         onClick={() => handleBulkAction(type, 'approve')}
                         disabled={!data.some(i => i.selected)}
                     >
@@ -232,17 +281,17 @@ const FinancialAnalytics = () => {
                     </Button>
                 </div>
             </div>
-            <div className="divide-y divide-gray-100 max-h-[300px] overflow-y-auto">
+            <div className="divide-y divide-gray-50 max-h-[400px] overflow-y-auto">
                 {data.length === 0 ? (
-                    <div className="p-8 text-center text-gray-400 text-sm">No pending items</div>
+                    <div className="p-12 text-center text-gray-400 text-sm bg-gray-50/50">No pending items</div>
                 ) : (
                     data.map(item => (
-                        <div key={item.id} className={`p-4 flex items-center gap-3 hover:bg-gray-50/50 ${item.selected ? 'bg-blue-50/30' : ''}`}>
+                        <div key={item.id} className={`p-5 flex items-center gap-4 hover:bg-brand-bg transition-colors ${item.selected ? 'bg-orange-50' : ''}`}>
                             <input
                                 type="checkbox"
                                 checked={!!item.selected}
                                 onChange={() => toggleSelectOne(type, item.id)}
-                                className="rounded border-gray-300 w-4 h-4"
+                                className="rounded-lg border-gray-300 w-5 h-5 text-brand-secondary focus:ring-brand-secondary"
                             />
                             {renderRow(item)}
                         </div>
@@ -253,23 +302,23 @@ const FinancialAnalytics = () => {
     );
 
     return (
-        <div className="space-y-6 pb-20">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="space-y-8 pb-20 font-sans">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Financial Analytics</h1>
-                    <p className="text-sm text-gray-500 mt-1">Double-Entry Approval System</p>
+                    <h1 className="text-3xl font-bold text-gray-800">Financial Analytics</h1>
+                    <p className="text-sm text-gray-500 mt-1 font-medium">Double-Entry Approval System</p>
                 </div>
 
-                <div className="bg-gray-100 p-1 rounded-lg flex items-center">
+                <div className="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100 flex items-center">
                     <button
                         onClick={() => setActiveTab('pending')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'pending' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${activeTab === 'pending' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                     >
                         Pending Approvals
                     </button>
                     <button
                         onClick={() => setActiveTab('reports')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'reports' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${activeTab === 'reports' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                     >
                         Live Reports
                     </button>
@@ -306,55 +355,138 @@ const FinancialAnalytics = () => {
                     ))}
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in zoom-in duration-300">
-                    {/* Metric 1 */}
-                    <Card className="p-6 bg-gradient-to-br from-blue-50 to-white border-blue-100">
-                        <div className="flex items-center gap-4 mb-4">
-                            <div className="p-3 bg-blue-100 text-blue-600 rounded-xl">
-                                <Wallet className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-blue-600">Total Investment</p>
-                                <p className="text-xs text-blue-400">Lifetime Money Out</p>
-                            </div>
-                        </div>
-                        <h3 className="text-3xl font-bold text-gray-900">₹{lifetimeInvestment.toLocaleString()}</h3>
-                    </Card>
 
-                    {/* Metric 2 */}
-                    <Card className="p-6 bg-gradient-to-br from-amber-50 to-white border-amber-100">
-                        <div className="flex items-center gap-4 mb-4">
-                            <div className="p-3 bg-amber-100 text-amber-600 rounded-xl">
-                                <Package className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-amber-600">Live Stock Value</p>
-                                <p className="text-xs text-amber-400">Current Assets</p>
-                            </div>
-                        </div>
-                        <h3 className="text-3xl font-bold text-gray-900">
-                            ₹{(lifetimeInvestment - approvedSalesCost - approvedReturnsCost).toLocaleString()}
-                        </h3>
-                    </Card>
+                <div className="space-y-6 animate-in fade-in zoom-in duration-300">
 
-                    {/* Metric 3 */}
-                    <Card className="p-6 bg-gradient-to-br from-green-50 to-white border-green-100">
-                        <div className="flex items-center gap-4 mb-4">
-                            <div className="p-3 bg-green-100 text-green-600 rounded-xl">
-                                <TrendingUp className="h-6 w-6" />
+                    {/* --- ENHANCED FILTER TOOLBAR --- */}
+                    <div className="bg-white p-2 rounded-3xl shadow-soft border border-gray-100 mb-8 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+
+                        {/* Left Side: Quick Buttons Pilled Group */}
+                        <div className="bg-gray-50/80 p-1.5 rounded-2xl flex flex-wrap justify-center sm:justify-start gap-1 w-full xl:w-auto">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDateRange({ start: startOfDay(new Date()), end: endOfDay(new Date()) })}
+                                className={`rounded-xl px-4 ${dateRange.start?.getDate() === new Date().getDate() && dateRange.end?.getDate() === new Date().getDate() ? 'bg-white text-brand-primary-start shadow-sm font-bold ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
+                            >
+                                Today
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDateRange({ start: startOfMonth(new Date()), end: endOfMonth(new Date()) })}
+                                className={`rounded-xl px-4 ${dateRange.start?.getDate() === 1 && dateRange.start?.getMonth() === new Date().getMonth() ? 'bg-white text-brand-primary-start shadow-sm font-bold ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
+                            >
+                                This Month
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDateRange({ start: new Date('2020-01-01'), end: endOfDay(new Date()) })}
+                                className={`rounded-xl px-4 ${dateRange.start?.getFullYear() === 2020 ? 'bg-white text-brand-primary-start shadow-sm font-bold ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
+                            >
+                                Lifetime
+                            </Button>
+                        </div>
+
+                        {/* Divider for Desktop */}
+                        <div className="hidden xl:block h-8 w-px bg-gray-100"></div>
+
+                        {/* Right Side: Date Range Input */}
+                        <div className="flex flex-col sm:flex-row items-center gap-3 px-2 w-full xl:w-auto justify-center xl:justify-end">
+                            <div className="w-full sm:w-auto">
+                                <DatePicker
+                                    label="From"
+                                    labelAlign='left'
+                                    value={dateRange.start}
+                                    maxDate={dateRange.end || undefined}
+                                    onChange={(date) => {
+                                        const newStart = startOfDay(date);
+                                        if (dateRange.end && newStart > dateRange.end) {
+                                            setDateRange({ start: newStart, end: endOfDay(newStart) });
+                                        } else {
+                                            setDateRange(prev => ({ ...prev, start: newStart }));
+                                        }
+                                    }}
+                                />
                             </div>
-                            <div>
-                                <p className="text-sm font-medium text-green-600">Net Profit</p>
-                                <p className="text-xs text-green-400">Real Money In</p>
+
+                            <div className="hidden sm:block text-gray-300">→</div>
+
+                            <div className="w-full sm:w-auto">
+                                <DatePicker
+                                    label="To"
+                                    labelAlign='left'
+                                    value={dateRange.end}
+                                    minDate={dateRange.start || undefined}
+                                    align="right"
+                                    onChange={(date) => {
+                                        const newEnd = endOfDay(date);
+                                        if (dateRange.start && newEnd < dateRange.start) {
+                                            setDateRange({ start: startOfDay(newEnd), end: newEnd });
+                                        } else {
+                                            setDateRange(prev => ({ ...prev, end: newEnd }));
+                                        }
+                                    }}
+                                />
                             </div>
                         </div>
-                        <h3 className={`text-3xl font-bold ${totalSalesProfit + totalReturnImpact >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                            ₹{(totalSalesProfit + totalReturnImpact).toLocaleString()}
-                        </h3>
-                        <div className="mt-2 text-xs text-gray-500">
-                            Sales: +{totalSalesProfit.toFixed(0)} | Returns: {totalReturnImpact.toFixed(0)}
-                        </div>
-                    </Card>
+                    </div>
+
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        {/* Metric 1 - Total Investment (Dynamic) */}
+                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                            {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-brand-primary-start rounded-full border-t-transparent"></div></div>}
+                            <div className="flex items-center gap-5 mb-6">
+                                <div className="p-4 bg-blue-50 text-blue-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <Wallet className="h-7 w-7" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Total Investment</p>
+                                    <p className="text-xs text-blue-400 font-medium mt-0.5">Filtered Range</p>
+                                </div>
+                            </div>
+                            <h3 className="text-4xl font-extrabold text-gray-800 tracking-tight">₹{totalInvestmentFiltered.toLocaleString()}</h3>
+                        </Card>
+
+                        {/* Metric 2 - Live Stock Value (Static) */}
+                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                            {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-amber-500 rounded-full border-t-transparent"></div></div>}
+                            <div className="flex items-center gap-5 mb-6">
+                                <div className="p-4 bg-orange-50 text-orange-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <Package className="h-7 w-7" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Live Stock Value</p>
+                                    <p className="text-xs text-orange-400 font-medium mt-0.5">Current Assets</p>
+                                </div>
+                            </div>
+                            <h3 className="text-4xl font-extrabold text-gray-800 tracking-tight">
+                                ₹{liveStockValue.toLocaleString()}
+                            </h3>
+                        </Card>
+
+                        {/* Metric 3 - Net Profit (Dynamic) */}
+                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                            {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-brand-secondary rounded-full border-t-transparent"></div></div>}
+                            <div className="flex items-center gap-5 mb-6">
+                                <div className="p-4 bg-teal-50 text-teal-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <TrendingUp className="h-7 w-7" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Net Profit</p>
+                                    <p className="text-xs text-teal-400 font-medium mt-0.5">Real Money In</p>
+                                </div>
+                            </div>
+                            <h3 className={`text-4xl font-extrabold tracking-tight ${netProfitFiltered >= 0 ? 'text-brand-secondary' : 'text-red-500'}`}>
+                                ₹{netProfitFiltered.toLocaleString()}
+                            </h3>
+                            <div className="mt-3 text-xs font-medium text-gray-400 bg-gray-50 inline-block px-3 py-1 rounded-full">
+                                Sales: <span className="text-gray-600">+{salesProfitFiltered.toFixed(0)}</span> | Returns: <span className="text-red-400">{returnImpactFiltered.toFixed(0)}</span>
+                            </div>
+                        </Card>
+                    </div>
                 </div>
             )}
 

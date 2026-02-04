@@ -3,11 +3,13 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { onMessage } from 'firebase/messaging';
 import { getMessagingInstance } from './lib/firebase';
 import useFcmToken from './hooks/useFcmToken';
-import AuthLayout from './components/AuthLayout';
+
 import DashboardLayout from './components/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import SignUp from './pages/SignUp';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import Inventory from './pages/Inventory';
 import Billing from './pages/Billing';
 import Dashboard from './pages/Dashboard';
@@ -95,10 +97,10 @@ function AppContent() {
   return (
       <Routes>
         {/* Public Routes */}
-        <Route element={<AuthLayout />}>
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<SignUp />} />
-        </Route>
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Protected Routes */}
         <Route

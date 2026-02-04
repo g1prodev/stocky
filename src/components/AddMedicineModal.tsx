@@ -9,7 +9,6 @@ import {
   Truck, 
   Barcode, 
   MapPin, 
-  Calendar, 
   Layers, 
   Box, 
   IndianRupee,
@@ -21,6 +20,8 @@ import { triggerLowStockAlert } from '../lib/notificationUtils';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Select } from './ui/Select';
+import DatePicker from './ui/DatePicker';
+import { format } from 'date-fns';
 
 interface AddMedicineModalProps {
   isOpen: boolean;
@@ -349,27 +350,21 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                  
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div>
-                      <Input
+                      <DatePicker
                         label="Mfg Date"
-                        type="date"
-                        icon={Calendar}
-                        name="manufacture_date"
-                        value={formData.manufacture_date}
-                        onChange={handleChange}
-                        disabled={!isEditing}
+                        value={formData.manufacture_date ? new Date(formData.manufacture_date) : null}
+                        onChange={(date) => updateField('manufacture_date', format(date, 'yyyy-MM-dd'))}
                         error={errors.manufacture_date}
+                        className="w-full"
                       />
                     </div>
                     <div>
-                      <Input
+                      <DatePicker
                         label="Expiry Date"
-                        type="date"
-                        icon={Calendar}
-                        name="expiry_date"
-                        value={formData.expiry_date}
-                        onChange={handleChange}
-                        disabled={!isEditing}
+                        value={formData.expiry_date ? new Date(formData.expiry_date) : null}
+                        onChange={(date) => updateField('expiry_date', format(date, 'yyyy-MM-dd'))}
                         error={errors.expiry_date}
+                        className="w-full"
                       />
                     </div>
                   </div>

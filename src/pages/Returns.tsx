@@ -8,6 +8,9 @@ import {
 import { format, addDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { type Medicine, type Return } from '../types';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
 
 const Returns = () => {
   const [activeTab, setActiveTab] = useState<'alerts' | 'history'>('alerts');
@@ -165,20 +168,20 @@ const Returns = () => {
     };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-8 pb-20 font-sans max-w-7xl mx-auto">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Returns Management</h1>
-          <p className="text-sm text-gray-500 mt-1">Manage expired stock and view return logs</p>
+          <h1 className="text-3xl font-bold text-gray-800">Returns Management</h1>
+          <p className="text-sm text-gray-500 mt-1 font-medium">Manage expired stock and view return logs</p>
         </div>
         
         {/* Tabs */}
-        <div className="bg-gray-100 p-1 rounded-lg flex items-center">
+        <div className="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100 flex items-center">
           <button
             onClick={() => setActiveTab('alerts')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
               activeTab === 'alerts' 
-                ? 'bg-white text-gray-900 shadow-sm' 
+                ? 'bg-brand-primary-start text-white shadow-md' 
                 : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -187,9 +190,9 @@ const Returns = () => {
           </button>
           <button
             onClick={() => setActiveTab('history')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
               activeTab === 'history' 
-                ? 'bg-white text-gray-900 shadow-sm' 
+                ? 'bg-brand-primary-start text-white shadow-md' 
                 : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -200,73 +203,74 @@ const Returns = () => {
       </div>
 
        {message && (
-        <div className={`p-4 rounded-lg flex items-center justify-between ${
-            message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+        <div className={`p-4 rounded-xl flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-2 duration-300 ${
+            message.type === 'success' ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-red-50 text-red-700 border border-red-100'
         }`}>
-            <span>{message.text}</span>
+            <span className="font-medium">{message.text}</span>
             <button onClick={() => setMessage(null)} className="hover:opacity-75"><X className="h-4 w-4" /></button>
         </div>
       )}
 
       {activeTab === 'alerts' && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <Card className="overflow-hidden border-none animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-200">
+              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
                 <tr>
-                  <th className="px-6 py-4">Medicine Name</th>
+                  <th className="px-6 py-4 rounded-tl-2xl">Medicine Name</th>
                   <th className="px-6 py-4">Batch No</th>
                   <th className="px-6 py-4">Expiry Date</th>
                   <th className="px-6 py-4">Current Stock</th>
-                  <th className="px-6 py-4 text-right">Action</th>
+                  <th className="px-6 py-4 text-right rounded-tr-2xl">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-gray-50">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
                       <div className="flex items-center justify-center gap-2">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                        Checking expiry dates...
+                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-primary-start border-t-transparent"></div>
+                        <span className="font-medium">Checking expiry dates...</span>
                       </div>
                     </td>
                   </tr>
                 ) : expiringMedicines.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30">
                       No medicines expiring within {thresholdDays} days.
                     </td>
                   </tr>
                 ) : (
                   expiringMedicines.map((med) => (
-                    <tr key={med.id} className="hover:bg-red-50/10 transition-colors">
-                      <td className="px-6 py-4 font-medium text-gray-900">
+                    <tr key={med.id} className="hover:bg-brand-bg/50 transition-colors group">
+                      <td className="px-6 py-5 font-medium text-gray-900">
                         {med.name}
-                        <span className="block text-xs text-gray-400 font-normal mt-0.5">
+                        <span className="block text-xs text-gray-400 font-normal mt-0.5 group-hover:text-brand-primary-start transition-colors">
                           {med.composition}
                         </span>
                       </td>
-                      <td className="px-6 py-4 font-mono text-gray-600">
-                        {med.batch_no}
+                      <td className="px-6 py-5 font-mono text-gray-600 text-xs text-center">
+                        <span className="bg-gray-100 px-2 py-1 rounded-md">{med.batch_no}</span>
                       </td>
-                      <td className="px-6 py-4 font-medium text-red-600">
+                      <td className="px-6 py-5 font-medium text-red-500">
                         {format(new Date(med.expiry_date), 'dd MMM yyyy')}
-                        <span className="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
-                          {/* Alert logic could go here */}
-                          Expires soon
+                        <span className="ml-2 text-[10px] uppercase tracking-wider bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold">
+                          {med.expiry_date > new Date().toISOString() ? 'Expiring' : 'Expired'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-gray-600">
-                        {med.stock_packets} Packs + {med.stock_loose} Loose
+                      <td className="px-6 py-5 text-gray-600 font-medium">
+                        {med.stock_packets} <span className="text-gray-400 text-xs font-normal">Packs</span> + {med.stock_loose} <span className="text-gray-400 text-xs font-normal">Loose</span>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <button
+                      <td className="px-6 py-5 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => openReturnModal(med)}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
+                          className="text-red-500 hover:bg-red-50 hover:text-red-600"
                         >
-                          <ArrowRightLeft className="h-3 w-3" />
-                          Return Stock
-                        </button>
+                          <ArrowRightLeft className="h-4 w-4 mr-2" />
+                          Return
+                        </Button>
                       </td>
                     </tr>
                   ))
@@ -274,55 +278,55 @@ const Returns = () => {
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
 
       {activeTab === 'history' && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <Card className="overflow-hidden border-none animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-200">
+              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
                 <tr>
-                  <th className="px-6 py-4">Date</th>
+                  <th className="px-6 py-4 rounded-tl-2xl">Date</th>
                   <th className="px-6 py-4">Medicine Name</th>
                   <th className="px-6 py-4">Batch</th>
                   <th className="px-6 py-4">Quantity Returned</th>
-                  <th className="px-6 py-4">Reason</th>
+                  <th className="px-6 py-4 rounded-tr-2xl">Reason</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-gray-50">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
                       <div className="flex items-center justify-center gap-2">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                        Loading logs...
+                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-primary-start border-t-transparent"></div>
+                        <span className="font-medium">Loading logs...</span>
                       </div>
                     </td>
                   </tr>
                 ) : returnHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30">
                       No return history found.
                     </td>
                   </tr>
                 ) : (
                   returnHistory.map((log) => (
-                    <tr key={log.id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-6 py-4 text-gray-600">
+                    <tr key={log.id} className="hover:bg-brand-bg/50 transition-colors">
+                      <td className="px-6 py-5 text-gray-500 font-medium">
                         {format(new Date(log.return_date), 'dd MMM yyyy')}
                       </td>
-                      <td className="px-6 py-4 font-medium text-gray-900">
+                      <td className="px-6 py-5 font-bold text-gray-800">
                         {log.medicine_name}
                       </td>
-                      <td className="px-6 py-4 font-mono text-gray-500">
+                      <td className="px-6 py-5 font-mono text-gray-400 text-xs">
                         {log.batch_no}
                       </td>
-                      <td className="px-6 py-4 text-gray-900">
-                        {log.quantity_returned_packets} Packs + {log.quantity_returned_loose} Loose
+                      <td className="px-6 py-5 text-gray-700">
+                        {log.quantity_returned_packets} <span className="text-gray-400 text-xs">Packs</span> + {log.quantity_returned_loose} <span className="text-gray-400 text-xs">Loose</span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                      <td className="px-6 py-5">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600 uppercase tracking-wide">
                           {log.reason}
                         </span>
                       </td>
@@ -332,118 +336,119 @@ const Returns = () => {
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* Confirmation Modal */}
       {isReturnModalOpen && selectedMedicine && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
-              <h3 className="text-lg font-semibold text-gray-900">Return Stock</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden ring-1 ring-gray-200">
+            <div className="flex items-center justify-between px-8 py-5 border-b border-gray-100 bg-gray-50/80">
+              <h3 className="text-xl font-bold text-gray-800">Return Stock</h3>
               <button 
                 onClick={() => setIsReturnModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
+                className="text-gray-400 hover:text-gray-600 transition-colors p-1 hover:bg-gray-200/50 rounded-full"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             
-            <form onSubmit={handleReturnSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleReturnSubmit} className="p-8 space-y-6">
               {modalError && (
-                <div className="p-3 bg-red-50 text-red-700 text-sm rounded-md mb-2">
+                <div className="p-4 bg-red-50 text-red-600 text-sm font-medium rounded-2xl flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
                   {modalError}
                 </div>
               )}
-              <div className="bg-blue-50 p-3 rounded-lg border border-blue-100 mb-4">
-                 <p className="text-sm text-blue-800 font-medium">Returning: {selectedMedicine.name}</p>
-                 <p className="text-xs text-blue-600 mt-1">Batch: {selectedMedicine.batch_no} • Expires: {format(new Date(selectedMedicine.expiry_date), 'dd MMM yyyy')}</p>
+              <div className="bg-brand-bg p-5 rounded-2xl border border-brand-primary-start/10">
+                 <p className="text-base font-bold text-gray-900">{selectedMedicine.name}</p>
+                 <div className="flex gap-3 text-xs text-gray-500 mt-2 font-medium">
+                    <span className="bg-white px-2 py-1 rounded-md shadow-sm">Batch: {selectedMedicine.batch_no}</span>
+                    <span className="bg-white px-2 py-1 rounded-md shadow-sm text-red-500">Expires: {format(new Date(selectedMedicine.expiry_date), 'dd MMM yyyy')}</span>
+                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Packets
-                  </label>
-                  <input
+              <div className="grid grid-cols-2 gap-5">
+                <Input
+                    label="Packets"
                     type="number"
                     min="0"
                     max={selectedMedicine.stock_packets}
                     value={returnPackets}
                     onChange={(e) => setReturnPackets(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                     placeholder={`Max: ${selectedMedicine.stock_packets}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Loose Units
-                  </label>
-                  <input
+                />
+                
+                <Input
+                    label="Loose Units"
                     type="number"
                     min="0"
                     max={selectedMedicine.stock_loose}
                     value={returnLoose}
                     onChange={(e) => setReturnLoose(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                     placeholder={`Max: ${selectedMedicine.stock_loose}`}
-                  />
-                </div>
+                />
 
                  <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Return Rate (Per Unit)
-                  </label>
-                  <input
+                  <Input
+                    label="Return Rate (Per Unit)"
                     type="number"
                     min="0"
                     step="0.01"
                     value={returnRate}
                     onChange={(e) => setReturnRate(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                     placeholder="Enter rate per unit"
                   />
                   {returnRate && (
-                      <p className="text-xs text-green-600 mt-1 font-medium">
-                          Calculated Refund: ₹
-                          {(
-                              ((parseInt(returnPackets || '0') * selectedMedicine.units_per_packet) + parseInt(returnLoose || '0')) * parseFloat(returnRate)
-                          ).toFixed(2)}
-                      </p>
+                      <div className="flex justify-end mt-2">
+                          <p className="text-sm font-bold text-green-600 bg-green-50 px-3 py-1 rounded-full">
+                              Refund: ₹
+                              {(
+                                  ((parseInt(returnPackets || '0') * selectedMedicine.units_per_packet) + parseInt(returnLoose || '0')) * parseFloat(returnRate)
+                              ).toFixed(2)}
+                          </p>
+                      </div>
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 ml-1 mb-2">
                   Reason
                 </label>
-                <select
-                  value={returnReason}
-                  onChange={(e) => setReturnReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
-                >
-                  <option value="Expired">Expired</option>
-                  <option value="Damaged">Damaged</option>
-                  <option value="Recalled">Recalled</option>
-                  <option value="Other">Other</option>
-                </select>
+                <div className="relative">
+                    <select
+                    value={returnReason}
+                    onChange={(e) => setReturnReason(e.target.value)}
+                    className="w-full appearance-none bg-input-bg border-none rounded-2xl p-4 text-gray-700 focus:ring-2 focus:ring-brand-primary-start/50 outline-none transition-all"
+                    >
+                    <option value="Expired">Expired</option>
+                    <option value="Damaged">Damaged</option>
+                    <option value="Recalled">Recalled</option>
+                    <option value="Other">Other</option>
+                    </select>
+                     <div className="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-gray-500">
+                        <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" fillRule="evenodd"></path></svg>
+                    </div>
+                </div>
               </div>
 
-              <div className="flex items-center gap-3 pt-4">
-                <button
+              <div className="flex items-center gap-4 pt-4">
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => setIsReturnModalOpen(false)}
-                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                  className="flex-1"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors shadow-sm"
+                  variant="primary"
+                  className="flex-1 bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-100"
                 >
                   Confirm Return
-                </button>
+                </Button>
               </div>
             </form>
           </div>
