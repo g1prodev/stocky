@@ -46,29 +46,38 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   
   const [isEditing, setIsEditing] = useState(!isViewMode);
 
-  const initialFormData: MedicineInsert = {
+  // Define a form state type that allows empty strings for numeric fields
+  type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'stock_packets' | 'stock_loose' | 'mrp' | 'purchase_price'> & {
+    units_per_packet: number | '';
+    stock_packets: number | '';
+    stock_loose: number | '';
+    mrp: number | '';
+    purchase_price: number | '';
+  };
+
+  const initialFormData: MedicineFormState = {
     name: '',
     composition: '',
     batch_no: '',
     quantity_type: 'Strip',
-    units_per_packet: 10,
-    stock_packets: 0,
-    stock_loose: 0,
-    manufacture_date: new Date().toISOString().split('T')[0],
+    units_per_packet: '',
+    stock_packets: '',
+    stock_loose: '',
+    manufacture_date: '',
     expiry_date: '',
-    mrp: 0,
-    purchase_price: 0,
+    mrp: '',
+    purchase_price: '',
     location: '',
     purchased_from: '',
     company: ''
   };
 
-  const [formData, setFormData] = useState<MedicineInsert>(initialFormData);
+  const [formData, setFormData] = useState<MedicineFormState>(initialFormData);
 
   useEffect(() => {
     if (initialData) {
       const { id, created_at, ...rest } = initialData;
-      setFormData(rest as MedicineInsert);
+      setFormData(rest as unknown as MedicineFormState);
     } else {
       setFormData(initialFormData);
     }
@@ -83,7 +92,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
   const updateField = (name: string, value: any) => {
      if (['units_per_packet', 'stock_packets', 'stock_loose', 'mrp', 'purchase_price'].includes(name)) {
-        setFormData(prev => ({ ...prev, [name]: parseFloat(value) || 0 }));
+        if (value === '') {
+          setFormData(prev => ({ ...prev, [name]: '' }));
+        } else {
+           const parsed = parseFloat(value);
+           setFormData(prev => ({ ...prev, [name]: isNaN(parsed) ? '' : parsed }));
+        }
       } else {
         setFormData(prev => ({ ...prev, [name]: value }));
       }
@@ -115,7 +129,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     if (initialData) {
       setIsEditing(false);
       const { id, created_at, ...rest } = initialData;
-      setFormData(rest as MedicineInsert);
+      setFormData(rest as unknown as MedicineFormState);
     } else {
       onClose();
     }
@@ -162,22 +176,26 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
       let error;
 
+      const submitData = {
+        ...formData,
+        units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
+        stock_packets: formData.stock_packets === '' ? 0 : formData.stock_packets,
+        stock_loose: formData.stock_loose === '' ? 0 : formData.stock_loose,
+        mrp: formData.mrp === '' ? 0 : formData.mrp,
+        purchase_price: formData.purchase_price === '' ? 0 : formData.purchase_price,
+        user_id: user.id
+      };
+
       if (initialData?.id) {
         const { error: updateError } = await supabase
           .from('medicines')
-          .update({
-             ...formData,
-             user_id: user.id
-          })
+          .update(submitData)
           .eq('id', initialData.id);
         error = updateError;
       } else {
         const { error: insertError } = await supabase
           .from('medicines')
-          .insert([{
-            ...formData,     
-            user_id: user.id 
-          }]);
+          .insert([submitData]);
         error = insertError;
       }
 
@@ -185,8 +203,9 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
       onSuccess();
       
-      if (formData.stock_packets <= lowStockThreshold) {
-          triggerLowStockAlert(formData.name, formData.stock_packets);
+      const currentStock = formData.stock_packets === '' ? 0 : formData.stock_packets;
+      if (currentStock <= lowStockThreshold) {
+          triggerLowStockAlert(formData.name, currentStock);
       }
 
       setFormData(initialFormData);
@@ -211,16 +230,16 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         <div className="inline-block align-bottom bg-white rounded-3xl text-left overflow-hidden shadow-soft transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full border border-white/50">
           <div className="px-6 py-6 bg-white sm:p-10">
             <div className="flex justify-between items-center pb-6 border-b border-gray-100 mb-8">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-brand-primary-start/10 rounded-2xl text-brand-primary-start">
-                   {initialData ? <Edit2 size={24} /> : <Pill size={24} />}
+              <div className="flex items-start md:items-center gap-3">
+                <div className="p-2 md:p-3 bg-brand-primary-start/10 rounded-2xl text-brand-primary-start shrink-0">
+                   {initialData ? <Edit2 className="h-5 w-5 md:h-6 md:w-6" /> : <Pill className="h-5 w-5 md:h-6 md:w-6" />}
                 </div>
-                <div>
-                  <h3 className="text-2xl font-bold text-gray-800">
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg md:text-2xl font-bold text-gray-800 break-words leading-tight">
                     {/* Title Logic */}
                     {!initialData ? 'Add New Medicine' : isEditing ? 'Edit Medicine' : 'Medicine Details'}
                   </h3>
-                  <p className="text-sm text-gray-400 font-medium">
+                  <p className="text-xs md:text-sm text-gray-400 font-medium mt-0.5">
                      {isEditing ? 'Fill in the details below' : 'View medicine information'}
                   </p>
                 </div>
@@ -230,10 +249,10 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                     variant="ghost" 
                     size="icon"
                     onClick={handleToggleEdit}
-                    className="rounded-full bg-blue-50 text-blue-600 hover:bg-blue-100 ml-2"
+                    className="rounded-full bg-blue-50 text-blue-600 hover:bg-blue-100 ml-2 shrink-0 h-8 w-8 md:h-10 md:w-10"
                     title="Edit Medicine"
                   >
-                    <Edit2 className="h-4 w-4" />
+                    <Edit2 className="h-3 w-3 md:h-4 md:w-4" />
                   </Button>
                 )}
               </div>
@@ -353,6 +372,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                       <DatePicker
                         label="Mfg Date"
                         value={formData.manufacture_date ? new Date(formData.manufacture_date) : null}
+                        maxDate={new Date()}
                         onChange={(date) => updateField('manufacture_date', format(date, 'yyyy-MM-dd'))}
                         error={errors.manufacture_date}
                         className="w-full"
@@ -396,6 +416,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             icon={Package}
                             name="units_per_packet"
                             value={formData.units_per_packet}
+                            placeholder='10'
                             onChange={handleChange}
                             disabled={formData.quantity_type === 'Unit' || !isEditing}
                           />
@@ -411,6 +432,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             name="stock_packets"
                             autoComplete="off"
                             value={formData.stock_packets}
+                            placeholder='0'
                             onChange={handleChange}
                             disabled={!isEditing}
                             error={errors.stock_packets}
@@ -423,6 +445,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             icon={Pill}
                             name="stock_loose"
                             value={formData.stock_loose}
+                            placeholder='0'
                             onChange={handleChange}
                             disabled={formData.quantity_type === 'Unit' || !isEditing}
                           />
@@ -436,7 +459,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                           <Input
                             label="MRP"
                             type="number"
-                            step="0.01"
+                            placeholder='0.00'
                             icon={IndianRupee}
                             name="mrp"
                             autoComplete="off"
@@ -450,7 +473,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                           <Input
                             label="Purchase Price"
                             type="number"
-                            step="0.01"
+                            placeholder='0.00'
                             icon={IndianRupee}
                             name="purchase_price"
                             autoComplete="off"

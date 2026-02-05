@@ -52,21 +52,21 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-primary-start/10 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <div className="bg-white rounded-3xl shadow-soft w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] border border-white/50">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
-          <div className="flex items-center gap-3">
-            <div className="bg-blue-100 p-2 rounded-lg">
-              <FileText className="h-5 w-5 text-blue-600" />
+        <div className="flex items-start justify-between px-4 py-4 md:px-6 md:py-6 border-b border-gray-100 bg-white gap-4">
+          <div className="flex items-start gap-3 md:gap-4">
+            <div className="bg-brand-primary-start/10 p-2 md:p-3 rounded-2xl shrink-0 mt-1">
+              <FileText className="h-5 w-5 md:h-6 md:w-6 text-brand-primary-start" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Bill Details</h2>
-              <div className="flex gap-4 items-center">
-                 {bill && <p className="text-sm text-gray-500 font-mono">#{bill.invoice_number || bill.id.slice(0, 8)}</p>}
+              <h2 className="text-lg md:text-xl font-bold text-gray-800 leading-tight">Bill Details</h2>
+              <div className="flex flex-wrap gap-2 items-center mt-1">
+                 {bill && <p className="text-xs md:text-sm text-gray-500 font-medium font-mono">#{bill.invoice_number || bill.id.slice(0, 8)}</p>}
                  {bill?.seller_dl_number && (
-                   <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                     DL No: {bill.seller_dl_number}
+                   <span className="text-[10px] font-bold text-brand-primary-start bg-brand-primary-start/5 px-2 py-0.5 rounded-full border border-brand-primary-start/10">
+                     DL: {bill.seller_dl_number}
                    </span>
                  )}
               </div>
@@ -74,30 +74,30 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            className="p-1 md:p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors shrink-0 -mr-2 md:mr-0"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5 md:h-6 md:w-6" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
           {loading ? (
             <div className="flex items-center justify-center h-40">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-primary-start"></div>
             </div>
           ) : bill ? (
             <div className="space-y-8">
               {/* Meta Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 bg-brand-bg/30 p-5 rounded-2xl border border-brand-primary-start/5">
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-gray-600">
+                  <div className="flex items-center gap-2 text-brand-primary-start font-medium">
                     <User className="h-4 w-4" />
-                    <span className="text-sm font-medium">Customer</span>
+                    <span className="text-xs uppercase tracking-wider">Customer</span>
                   </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">{bill.customer_name}</p>
+                  <div className="pl-6">
+                    <p className="font-bold text-gray-800 text-lg">{bill.customer_name}</p>
                     {bill.customer_phone && (
-                      <div className="flex items-center gap-2 mt-1 text-sm text-gray-500">
+                      <div className="flex items-center gap-2 mt-1 text-sm text-gray-500 font-medium">
                         <Phone className="h-3 w-3" />
                         <span>{bill.customer_phone}</span>
                       </div>
@@ -106,65 +106,81 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                 </div>
                 
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-gray-600">
+                  <div className="flex items-center gap-2 text-brand-primary-start font-medium">
                     <Calendar className="h-4 w-4" />
-                    <span className="text-sm font-medium">Date & Time</span>
+                    <span className="text-xs uppercase tracking-wider">Date & Time</span>
                   </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      {format(new Date(bill.created_at), 'dd MMM yyyy')}
+                  <div className="pl-6">
+                    <p className="font-bold text-gray-800">
+                      {format(new Date(bill.created_at), 'dd MMMM yyyy')}
                     </p>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-gray-500 font-medium">
                       {format(new Date(bill.created_at), 'hh:mm a')}
                     </p>
                   </div>
                 </div>
 
                 {bill.doctor_name && (
-                  <div className="col-span-1 md:col-span-2 space-y-2 pt-2 border-t border-gray-200/50">
-                    <div className="flex items-center gap-2 text-gray-600">
+                  <div className="col-span-1 md:col-span-2 space-y-2 pt-4 border-t border-brand-primary-start/10 mt-2">
+                    <div className="flex items-center gap-2 text-brand-primary-start font-medium">
                       <Stethoscope className="h-4 w-4" />
-                      <span className="text-sm font-medium">Doctor</span>
+                      <span className="text-xs uppercase tracking-wider">Ref. Doctor</span>
                     </div>
-                    <p className="font-medium text-gray-900">{bill.doctor_name}</p>
+                    <p className="font-bold text-gray-800 pl-6">{bill.doctor_name}</p>
                   </div>
                 )}
               </div>
 
               {/* Items Table */}
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider">Items Purchased</h3>
-                <div className="border border-gray-200 rounded-lg overflow-hidden">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-200">
-                      <tr>
-                        <th className="px-4 py-3">Medicine Name</th>
-                        <th className="px-4 py-3 text-right">Qty</th>
-                        <th className="px-4 py-3 text-right">Price/Unit</th>
-                        <th className="px-4 py-3 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {items.map((item) => (
-                        <tr key={item.id} className="hover:bg-gray-50/50">
-                          <td className="px-4 py-3 font-medium text-gray-900">{item.medicine_name}</td>
-                          <td className="px-4 py-3 text-right text-gray-600">{item.quantity}</td>
-                          <td className="px-4 py-3 text-right text-gray-600">₹{item.selling_price}</td>
-                          <td className="px-4 py-3 text-right font-medium text-gray-900">
-                            ₹{(item.quantity * item.selling_price).toFixed(2)}
+                <h3 className="text-sm font-bold text-gray-400 mb-4 uppercase tracking-wider flex items-center gap-2">
+                  <span className="h-px bg-gray-200 flex-1"></span>
+                  Items Purchased
+                  <span className="h-px bg-gray-200 flex-1"></span>
+                </h3>
+                <div className="border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="hidden md:table-header-group bg-gray-50/80 text-gray-500 font-bold border-b border-gray-100">
+                        <tr>
+                          <th className="px-5 py-4 whitespace-nowrap">Medicine</th>
+                          <th className="px-5 py-4 text-right whitespace-nowrap">Qty</th>
+                          <th className="px-5 py-4 text-right whitespace-nowrap">Price</th>
+                          <th className="px-5 py-4 text-right whitespace-nowrap">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50 bg-white block md:table-row-group">
+                        {items.map((item) => (
+                          <tr key={item.id} className="block md:table-row hover:bg-brand-bg/30 transition-colors border-b border-gray-50 md:border-none last:border-0">
+                            <td className="block md:table-cell px-5 py-3 md:py-4 font-semibold text-gray-800 flex justify-between md:block items-center">
+                                <span className="md:hidden text-gray-500 font-medium">Medicine:</span>
+                                {item.medicine_name}
+                            </td>
+                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 font-medium flex justify-between md:block items-center">
+                                <span className="md:hidden text-gray-500 font-medium">Qty:</span>
+                                {item.quantity}
+                            </td>
+                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                                <span className="md:hidden text-gray-500 font-medium">Price:</span>
+                                ₹{item.selling_price}
+                            </td>
+                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right font-bold text-gray-800 flex justify-between md:block items-center bg-gray-50/50 md:bg-transparent rounded-lg md:rounded-none m-2 md:m-0 p-3 md:p-4">
+                               <span className="md:hidden text-gray-600 font-bold">Item Total:</span>
+                              ₹{(item.quantity * item.selling_price).toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-brand-bg/20 border-t border-gray-100 block md:table-footer-group">
+                        <tr className="block md:table-row flex justify-between items-center px-5 py-4 md:p-0">
+                          <td colSpan={3} className="block md:table-cell md:px-5 md:py-4 text-left md:text-right font-bold text-gray-600 uppercase text-xs tracking-wider">Grand Total</td>
+                          <td className="block md:table-cell md:px-5 md:py-4 text-right font-black text-brand-primary-start text-xl">
+                            ₹{bill.total_amount.toFixed(2)}
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-gray-50 border-t border-gray-200">
-                      <tr>
-                        <td colSpan={3} className="px-4 py-3 text-right font-semibold text-gray-900">Grand Total</td>
-                        <td className="px-4 py-3 text-right font-bold text-blue-600 text-lg">
-                          ₹{bill.total_amount.toFixed(2)}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>

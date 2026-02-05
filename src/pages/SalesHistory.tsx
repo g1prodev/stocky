@@ -79,13 +79,57 @@ const SalesHistory = () => {
 
   const confirmDelete = async () => {
     if (!billToDelete) return;
+
     try {
-      const { error } = await supabase.from('bills').delete().eq('id', billToDelete);
-      if (error) throw error;
-      const updatedBills = bills.filter((b) => b.id !== billToDelete);
-      setBills(updatedBills);
+        // 1. Fetch bill items to know what to restore
+        const { data: billItems, error: itemsError } = await supabase
+            .from('bill_items')
+            .select('medicine_id, quantity')
+            .eq('bill_id', billToDelete);
+
+        if (itemsError) throw itemsError;
+
+        // 2. Restore Stock Loop
+        if (billItems && billItems.length > 0) {
+            for (const item of billItems) {
+                // Fetch current stock
+                const { data: medData } = await supabase
+                    .from('medicines')
+                    .select('stock_packets, stock_loose, units_per_packet')
+                    .eq('id', item.medicine_id)
+                    .single();
+                
+                if (medData) {
+                    const ratio = medData.units_per_packet || 1;
+                    const currentTotalUnits = (medData.stock_packets * ratio) + medData.stock_loose;
+                    // Add back the billed quantity (assuming item.quantity is in base units/loose)
+                    // If item.quantity was packets, this logic would be wrong, but based on user prompt we assume base unit normalization.
+                    const newTotalUnits = currentTotalUnits + item.quantity;
+                    
+                    const newPackets = Math.floor(newTotalUnits / ratio);
+                    const newLoose = newTotalUnits % ratio;
+
+                    // Update stock
+                    await supabase
+                        .from('medicines')
+                        .update({ 
+                            stock_packets: newPackets,
+                            stock_loose: newLoose
+                        })
+                        .eq('id', item.medicine_id);
+                }
+            }
+        }
+
+        // 3. Delete the bill (cascading delete handles items)
+        const { error } = await supabase.from('bills').delete().eq('id', billToDelete);
+        if (error) throw error;
+
+        const updatedBills = bills.filter((b) => b.id !== billToDelete);
+        setBills(updatedBills);
+        // Optional: Show more descriptive success message
     } catch (error) {
-      // Handle error silently
+       // console.error(error);
     } finally {
       setIsDeleteModalOpen(false);
       setBillToDelete(null);
@@ -330,7 +374,7 @@ const SalesHistory = () => {
       <Card className="overflow-hidden border-none p-0 shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-gray-50/50 text-gray-500 font-medium border-b border-gray-100">
+            <thead className="hidden md:table-header-group bg-gray-50/50 text-gray-500 font-medium border-b border-gray-100">
               <tr>
                 <th className="px-6 py-4">Invoice No</th>
                 <th className="px-6 py-4">Customer</th>
@@ -340,10 +384,10 @@ const SalesHistory = () => {
                 <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-gray-50 block md:table-row-group">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500 block md:table-cell">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-brand-primary-start"></div>
                       <p>Loading transactions...</p>
@@ -352,7 +396,7 @@ const SalesHistory = () => {
                 </tr>
               ) : filteredBills.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500 block md:table-cell">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <p>{searchTerm ? 'No transactions match.' : 'No transactions found.'}</p>
                     </div>
@@ -360,28 +404,36 @@ const SalesHistory = () => {
                 </tr>
               ) : (
                 filteredBills.map((bill) => (
-                  <tr key={bill.id} className="hover:bg-gray-50/80 transition-colors group">
-                    <td className="px-6 py-4 font-mono text-xs text-gray-400">
+                  <tr key={bill.id} className="block md:table-row hover:bg-gray-50/80 transition-colors group border-b border-gray-100 md:border-none last:border-0">
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 font-mono text-xs text-gray-400 flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Invoice No:</span>
                       {bill.invoice_number || `#${bill.id.slice(0, 8)}`}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-800">{bill.customer_name}</div>
-                      {bill.customer_phone && (
-                        <div className="text-xs text-gray-400">{bill.customer_phone}</div>
-                      )}
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Customer:</span>
+                      <div className="text-right md:text-left">
+                        <div className="font-semibold text-gray-800">{bill.customer_name}</div>
+                        {bill.customer_phone && (
+                          <div className="text-xs text-gray-400">{bill.customer_phone}</div>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-6 py-4 text-gray-500">
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-gray-500 flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Date:</span>
                       {format(new Date(bill.created_at), 'dd MMM, hh:mm a')}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Payment:</span>
                       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-50 text-green-600 capitalize">
                         {bill.payment_mode}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-right font-bold text-gray-800">
-                      ₹{bill.total_amount.toFixed(2)}
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-right font-bold text-gray-800 flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Amount:</span>
+                      <span>₹{bill.total_amount.toFixed(2)}</span>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-right flex justify-between md:block items-center">
+                      <span className="md:hidden font-semibold text-gray-500">Actions:</span>
                       <div className="flex items-center justify-end gap-1 group-hover:opacity-100 transition-opacity">
                         <Button
                           variant="ghost"

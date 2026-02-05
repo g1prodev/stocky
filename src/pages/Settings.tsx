@@ -150,8 +150,8 @@ const Settings = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] py-8 px-4 md:px-8">
-      <div className="max-w-4xl mx-auto space-y-8">
+    <div className="min-h-screenbg-[#F7F8FA]">
+      <div className="mx-auto space-y-8">
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-700 tracking-tight">Settings</h1>
@@ -169,7 +169,7 @@ const Settings = () => {
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* Shop Identity */}
-          <div className="bg-white rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-6 md:p-8 transition-all hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)]">
+          <div className="bg-white rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-5 md:p-8 transition-all hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)]">
             <div className="flex items-center gap-4 mb-8">
               <div className="p-3 bg-[#FFF0E6] text-[#FF8A3C] rounded-2xl shadow-sm">
                 <Store className="w-6 h-6" />
@@ -334,8 +334,8 @@ const Settings = () => {
               <div className="space-y-2 max-w-lg">
                 <label className="text-sm font-semibold text-gray-600 ml-1">Custom Invoice Message</label>
                 <div className="relative group">
-                  <textarea
-                    rows={3}
+                  <input
+                    type="text"
                     name="bill_footer_message"
                     value={formData.bill_footer_message || ''}
                     onChange={handleChange}
@@ -353,15 +353,15 @@ const Settings = () => {
           </div>
 
           {/* Submit Action */}
-          <div className="flex justify-end pt-4 pb-12">
+          <div className="flex justify-end p-4 w-full pb-7">
             <button
               type="submit"
               disabled={saving}
               className={`
-                flex items-center gap-3 px-8 py-3.5 bg-[#00C48C] text-white rounded-full font-bold shadow-lg shadow-green-100
+                flex items-center justify-center gap-3 px-8 py-3.5 bg-[#00C48C] text-white rounded-full font-bold shadow-lg shadow-green-100
                 hover:bg-[#00A072] hover:shadow-xl hover:shadow-green-100 hover:-translate-y-0.5
                 active:translate-y-0 active:shadow-md
-                focus:ring-4 focus:ring-green-100 transition-all duration-300
+                focus:ring-4 focus:ring-green-100 transition-all duration-300 w-full md:w-auto
                 ${saving ? 'opacity-70 cursor-not-allowed transform-none' : ''}
               `}
             >

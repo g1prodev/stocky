@@ -3,7 +3,8 @@ import {
   AlertTriangle, 
   History, 
   ArrowRightLeft,
-  X
+  X,
+  Trash2
 } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
@@ -11,6 +12,7 @@ import { type Medicine, type Return } from '../types';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
+import ConfirmationModal from '../components/ConfirmationModal';
 
 const Returns = () => {
   const [activeTab, setActiveTab] = useState<'alerts' | 'history'>('alerts');
@@ -25,6 +27,10 @@ const Returns = () => {
   const [returnLoose, setReturnLoose] = useState<string>('');
   const [returnRate, setReturnRate] = useState<string>('');
   const [returnReason, setReturnReason] = useState<string>('Expired');
+
+  // Delete Modal State
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [returnToDelete, setReturnToDelete] = useState<string | null>(null);
 
   const [thresholdDays, setThresholdDays] = useState(60);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
@@ -89,6 +95,67 @@ const Returns = () => {
     }
   };
 
+  const handleDeleteClick = (returnId: string) => {
+    setReturnToDelete(returnId);
+    setIsDeleteModalOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!returnToDelete) return;
+    try {
+        // 1. Get the return details
+        const { data: returnData, error: fetchError } = await supabase
+            .from('returns')
+            .select('medicine_id, quantity_returned_packets, quantity_returned_loose')
+            .eq('id', returnToDelete)
+            .single();
+        
+        if (fetchError) throw fetchError;
+        if (!returnData) throw new Error('Return record not found');
+
+        // 2. Get current stock for that medicine
+        const { data: medData, error: medError } = await supabase
+            .from('medicines')
+            .select('stock_packets, stock_loose')
+            .eq('id', returnData.medicine_id)
+            .single();
+
+        // If medicine exists, update stock. If it was deleted, we just delete the log.
+        if (medData && !medError) {
+            const newPackets = medData.stock_packets + returnData.quantity_returned_packets;
+            const newLoose = medData.stock_loose + returnData.quantity_returned_loose;
+
+            const { error: updateError } = await supabase
+                .from('medicines')
+                .update({ 
+                    stock_packets: newPackets,
+                    stock_loose: newLoose
+                })
+                .eq('id', returnData.medicine_id);
+            
+            if (updateError) throw updateError;
+        }
+
+        // 3. Delete the return log
+        const { error: deleteError } = await supabase.from('returns').delete().eq('id', returnToDelete);
+        if (deleteError) throw deleteError;
+        
+        setReturnHistory(prev => prev.filter(item => item.id !== returnToDelete));
+        setMessage({ type: 'success', text: 'Return reversed and stock restored successfully.' });
+        setTimeout(() => setMessage(null), 3000);
+        
+        // Refresh expiring medicines list to show updated stock if applicable
+        if (activeTab === 'alerts') fetchExpiringMedicines();
+
+    } catch (error: any) {
+        // console.error(error);
+        setMessage({ type: 'error', text: 'Failed to delete return log: ' + error.message });
+    } finally {
+        setIsDeleteModalOpen(false);
+        setReturnToDelete(null);
+    }
+  };
+
   const openReturnModal = (medicine: Medicine) => {
     setSelectedMedicine(medicine);
     setReturnPackets('');
@@ -115,11 +182,6 @@ const Returns = () => {
         if (packets > selectedMedicine.stock_packets || loose > selectedMedicine.stock_loose) {
             setModalError('Cannot return more than current stock.');
             return;
-        }
-
-        if (rate <= 0) {
-             setModalError('Please enter a valid return rate.');
-             return;
         }
 
         const totalUnits = (packets * selectedMedicine.units_per_packet) + loose;
@@ -215,7 +277,7 @@ const Returns = () => {
         <Card className="overflow-hidden border-none animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
+              <thead className="hidden md:table-header-group bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
                 <tr>
                   <th className="px-6 py-4 rounded-tl-2xl">Medicine Name</th>
                   <th className="px-6 py-4">Batch No</th>
@@ -224,10 +286,10 @@ const Returns = () => {
                   <th className="px-6 py-4 text-right rounded-tr-2xl">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-gray-50 block md:table-row-group">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-500 block md:table-cell">
                       <div className="flex items-center justify-center gap-2">
                         <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-primary-start border-t-transparent"></div>
                         <span className="font-medium">Checking expiry dates...</span>
@@ -236,32 +298,41 @@ const Returns = () => {
                   </tr>
                 ) : expiringMedicines.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30 block md:table-cell">
                       No medicines expiring within {thresholdDays} days.
                     </td>
                   </tr>
                 ) : (
                   expiringMedicines.map((med) => (
-                    <tr key={med.id} className="hover:bg-brand-bg/50 transition-colors group">
-                      <td className="px-6 py-5 font-medium text-gray-900">
-                        {med.name}
-                        <span className="block text-xs text-gray-400 font-normal mt-0.5 group-hover:text-brand-primary-start transition-colors">
-                          {med.composition}
-                        </span>
+                    <tr key={med.id} className="block md:table-row hover:bg-brand-bg/50 transition-colors group border-b border-gray-100 md:border-none last:border-0">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-medium text-gray-900 flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Medicine:</span>
+                        <div className="text-right md:text-left">
+                          {med.name}
+                          <span className="block text-xs text-gray-400 font-normal mt-0.5 group-hover:text-brand-primary-start transition-colors">
+                            {med.composition}
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-6 py-5 font-mono text-gray-600 text-xs text-center">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-mono text-gray-600 text-xs md:text-center flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Batch:</span>
                         <span className="bg-gray-100 px-2 py-1 rounded-md">{med.batch_no}</span>
                       </td>
-                      <td className="px-6 py-5 font-medium text-red-500">
-                        {format(new Date(med.expiry_date), 'dd MMM yyyy')}
-                        <span className="ml-2 text-[10px] uppercase tracking-wider bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold">
-                          {med.expiry_date > new Date().toISOString() ? 'Expiring' : 'Expired'}
-                        </span>
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-medium text-red-500 flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Expires:</span>
+                        <div>
+                          {format(new Date(med.expiry_date), 'dd MMM yyyy')}
+                          <span className="ml-2 text-[10px] uppercase tracking-wider bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold">
+                            {med.expiry_date > new Date().toISOString() ? 'Expiring' : 'Expired'}
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-6 py-5 text-gray-600 font-medium">
-                        {med.stock_packets} <span className="text-gray-400 text-xs font-normal">Packs</span> + {med.stock_loose} <span className="text-gray-400 text-xs font-normal">Loose</span>
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-gray-600 font-medium flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Stock:</span>
+                        <span>{med.stock_packets} <span className="text-gray-400 text-xs font-normal">Packs</span> + {med.stock_loose} <span className="text-gray-400 text-xs font-normal">Loose</span></span>
                       </td>
-                      <td className="px-6 py-5 text-right">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-right flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Action:</span>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -285,19 +356,20 @@ const Returns = () => {
         <Card className="overflow-hidden border-none animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
+              <thead className="hidden md:table-header-group bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
                 <tr>
                   <th className="px-6 py-4 rounded-tl-2xl">Date</th>
                   <th className="px-6 py-4">Medicine Name</th>
                   <th className="px-6 py-4">Batch</th>
                   <th className="px-6 py-4">Quantity Returned</th>
-                  <th className="px-6 py-4 rounded-tr-2xl">Reason</th>
+                  <th className="px-6 py-4">Reason</th>
+                  <th className="px-6 py-4 rounded-tr-2xl text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-gray-50 block md:table-row-group">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={6} className="px-6 py-12 text-center text-gray-500 block md:table-cell">
                       <div className="flex items-center justify-center gap-2">
                         <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-primary-start border-t-transparent"></div>
                         <span className="font-medium">Loading logs...</span>
@@ -306,29 +378,45 @@ const Returns = () => {
                   </tr>
                 ) : returnHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30">
+                    <td colSpan={6} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30 block md:table-cell">
                       No return history found.
                     </td>
                   </tr>
                 ) : (
                   returnHistory.map((log) => (
-                    <tr key={log.id} className="hover:bg-brand-bg/50 transition-colors">
-                      <td className="px-6 py-5 text-gray-500 font-medium">
+                    <tr key={log.id} className="block md:table-row hover:bg-brand-bg/50 transition-colors border-b border-gray-100 md:border-none last:border-0">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-gray-500 font-medium flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Date:</span>
                         {format(new Date(log.return_date), 'dd MMM yyyy')}
                       </td>
-                      <td className="px-6 py-5 font-bold text-gray-800">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-bold text-gray-800 flex justify-between md:block items-center">
+                         <span className="md:hidden font-semibold text-gray-500">Medicine:</span>
                         {log.medicine_name}
                       </td>
-                      <td className="px-6 py-5 font-mono text-gray-400 text-xs">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-mono text-gray-400 text-xs flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Batch:</span>
                         {log.batch_no}
                       </td>
-                      <td className="px-6 py-5 text-gray-700">
-                        {log.quantity_returned_packets} <span className="text-gray-400 text-xs">Packs</span> + {log.quantity_returned_loose} <span className="text-gray-400 text-xs">Loose</span>
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-gray-700 flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Qty Returned:</span>
+                        <span>{log.quantity_returned_packets} <span className="text-gray-400 text-xs">Packs</span> + {log.quantity_returned_loose} <span className="text-gray-400 text-xs">Loose</span></span>
                       </td>
-                      <td className="px-6 py-5">
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Reason:</span>
                         <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600 uppercase tracking-wide">
                           {log.reason}
                         </span>
+                      </td>
+                      <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-right flex justify-between md:block items-center">
+                        <span className="md:hidden font-semibold text-gray-500">Action:</span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteClick(log.id)}
+                          className="h-8 w-8 text-gray-400 hover:text-red-500 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </td>
                     </tr>
                   ))
@@ -340,6 +428,16 @@ const Returns = () => {
       )}
 
       {/* Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={confirmDelete}
+        title="Delete Return Log?"
+        message="Are you sure you want to delete this return record? This action cannot be undone."
+        confirmText="Delete"
+        isDestructive={true}
+      />
+
       {isReturnModalOpen && selectedMedicine && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden ring-1 ring-gray-200">

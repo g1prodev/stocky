@@ -138,7 +138,7 @@ const Dashboard = () => {
         lowStockItems={lowStockItems}
       />
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-0">
         <div>
           <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
           <p className="text-gray-500 mt-1">
@@ -210,11 +210,11 @@ const Dashboard = () => {
 
       {/* Recent Sales Section */}
       <Card className="overflow-hidden p-0 border-none">
-        <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between bg-white">
-          <h3 className="font-bold text-xl text-gray-800">Recent Sales</h3>
+        <div className="px-4 py-4 md:px-8 md:py-6 border-b border-gray-100 flex items-center justify-between bg-white">
+          <h3 className="font-bold text-lg md:text-xl text-gray-800">Recent Sales</h3>
           <Link 
             to="/sales-history" 
-            className="text-brand-primary-start hover:text-brand-primary-end font-medium flex items-center gap-1 transition-colors"
+            className="text-brand-primary-start hover:text-brand-primary-end font-medium text-sm md:text-base flex items-center gap-1 transition-colors"
           >
             View All <ArrowUpRight className="h-4 w-4" />
           </Link>
@@ -222,7 +222,7 @@ const Dashboard = () => {
         
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#FFFDFB] text-gray-500 font-medium border-b border-gray-100">
+            <thead className="hidden md:table-header-group bg-[#FFFDFB] text-gray-500 font-medium border-b border-gray-100">
               <tr>
                 <th className="px-8 py-4">Customer Name</th>
                 <th className="px-8 py-4">Date</th>
@@ -231,10 +231,10 @@ const Dashboard = () => {
                 <th className="px-8 py-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50/50">
+            <tbody className="divide-y divide-gray-50/50 block md:table-row-group">
               {loading ? (
                 <tr>
-                   <td colSpan={5} className="px-8 py-12 text-center text-gray-500">
+                   <td colSpan={5} className="px-8 py-12 text-center text-gray-500 block md:table-cell">
                     <div className="flex items-center justify-center gap-2">
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-brand-primary-start"></div>
                       Loading data...
@@ -243,28 +243,33 @@ const Dashboard = () => {
                 </tr>
               ) : recentBills.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-8 py-12 text-center text-gray-500">
+                  <td colSpan={5} className="px-8 py-12 text-center text-gray-500 block md:table-cell">
                     No recent sales found.
                   </td>
                 </tr>
               ) : (
                 recentBills.map((bill) => (
-                  <tr key={bill.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-8 py-5 font-semibold text-gray-800">
+                  <tr key={bill.id} className="block md:table-row hover:bg-gray-50 transition-colors border-b border-gray-100 md:border-none last:border-0">
+                    <td className="block md:table-cell px-4 py-3 md:px-8 md:py-5 font-semibold text-gray-800 flex justify-between md:block items-center">
+                      <span className="md:hidden text-gray-500 font-normal">Customer:</span>
                       {bill.customer_name}
                     </td>
-                    <td className="px-8 py-5 text-gray-500">
+                    <td className="block md:table-cell px-4 py-3 md:px-8 md:py-5 text-gray-500 flex justify-between md:block items-center">
+                      <span className="md:hidden text-gray-500 font-normal">Date:</span>
                       {format(new Date(bill.created_at), 'dd MMM, HH:mm')}
                     </td>
-                    <td className="px-8 py-5 font-bold text-gray-800">
+                    <td className="block md:table-cell px-4 py-3 md:px-8 md:py-5 font-bold text-gray-800 flex justify-between md:block items-center">
+                      <span className="md:hidden text-gray-500 font-normal">Amount:</span>
                       ₹{bill.total_amount.toFixed(2)}
                     </td>
-                    <td className="px-8 py-5">
+                    <td className="block md:table-cell px-4 py-3 md:px-8 md:py-5 flex justify-between md:block items-center">
+                      <span className="md:hidden text-gray-500 font-normal">Status:</span>
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">
                         Completed
                       </span>
                     </td>
-                    <td className="px-8 py-5 text-right">
+                    <td className="block md:table-cell px-4 py-3 md:px-8 md:py-5 text-right flex justify-between md:block items-center">
+                      <span className="md:hidden text-gray-500 font-normal">Action:</span>
                       <Button 
                         variant="secondary"
                         size="sm"

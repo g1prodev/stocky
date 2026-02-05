@@ -329,10 +329,10 @@ const Billing = () => {
           </div>
 
           {/* Search Results */}
-          {searchResults.length > 0 && (
+           {searchResults.length > 0 && (
                 <div className="overflow-x-auto mt-2 border border-brand-primary-start/20 rounded-2xl max-h-60 overflow-y-auto shadow-lg shadow-brand-primary-start/5">
                   <table className="min-w-full divide-y divide-gray-100">
-                    <thead className="bg-[#FFF5F0] sticky top-0 backdrop-blur-sm z-10">
+                    <thead className="hidden md:table-header-group bg-[#FFF5F0] sticky top-0 backdrop-blur-sm z-10">
                       <tr>
                         <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Medicine</th>
                         <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Batch</th>
@@ -342,19 +342,26 @@ const Billing = () => {
                         <th className="px-6 py-4 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="bg-white divide-y divide-gray-50">
+                    <tbody className="bg-white divide-y divide-gray-50 block md:table-row-group">
                       {searchResults.map((med) => {
                          const totalStock = getTotalStock(med);
                          const isExpired = new Date(med.expiry_date) < new Date();
                          
                          return (
-                          <tr key={med.id} className={cn("hover:bg-brand-bg transition-colors", isExpired && "bg-red-50 hover:bg-red-100")}>
-                            <td className="px-6 py-4">
-                              <div className="text-sm font-bold text-gray-800">{med.name}</div>
-                              <div className="text-xs text-gray-500">{med.composition}</div>
+                          <tr key={med.id} className={cn("block md:table-row hover:bg-brand-bg transition-colors border-b border-gray-100 md:border-none last:border-0", isExpired && "bg-red-50 hover:bg-red-100")}>
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                              <span className="md:hidden font-semibold text-gray-500">Medicine:</span>
+                              <div className="text-right md:text-left">
+                                <div className="text-sm font-bold text-gray-800">{med.name}</div>
+                                <div className="text-xs text-gray-500">{med.composition}</div>
+                              </div>
                             </td>
-                            <td className="px-6 py-4 text-sm text-gray-500">{med.batch_no}</td>
-                            <td className="px-6 py-4">
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm text-gray-500 flex justify-between md:block items-center">
+                               <span className="md:hidden font-semibold text-gray-500">Batch:</span>
+                               {med.batch_no}
+                            </td>
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                               <span className="md:hidden font-semibold text-gray-500">Expiry:</span>
                                <span className={cn(
                                  "text-sm", 
                                  isExpired ? "text-red-600 font-bold flex items-center gap-1" : "text-gray-900"
@@ -363,11 +370,16 @@ const Billing = () => {
                                  {isExpired && <AlertCircle className="h-3 w-3" />}
                                </span>
                             </td>
-                            <td className="px-6 py-4 text-sm text-gray-900">
-                              {med.stock_packets} Box + {med.stock_loose} Loose
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm text-gray-900 flex justify-between md:block items-center">
+                              <span className="md:hidden font-semibold text-gray-500">Stock:</span>
+                              <span>{med.stock_packets} Box + {med.stock_loose} Loose</span>
                             </td>
-                            <td className="px-6 py-4 text-sm font-semibold text-gray-900">₹{med.mrp}</td>
-                            <td className="px-6 py-4 text-right">
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm font-semibold text-gray-900 flex justify-between md:block items-center">
+                              <span className="md:hidden font-semibold text-gray-500">MRP:</span>
+                              ₹{med.mrp}
+                            </td>
+                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-right flex justify-between md:block items-center">
+                              <span className="md:hidden font-semibold text-gray-500">Action:</span>
                               <Button 
                                 size="sm"
                                 onClick={() => addToCart(med)}

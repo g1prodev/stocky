@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   ShoppingCart, 
@@ -26,6 +26,7 @@ const DashboardLayout = () => {
   const [user, setUser] = useState<{ name: string; email: string; photoURL?: string } | null>(null);
   const [notifications, setNotifications] = useState<{ id: string | number; title: string; message: string; time: string; unread: boolean }[]>([]);
   const navigate = useNavigate();
+  const location = useLocation();
   
   const notificationRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -181,7 +182,7 @@ const DashboardLayout = () => {
               </button>
 
               {isNotificationsOpen && (
-                <div className="absolute right-0 mt-4 w-80 bg-white rounded-2xl shadow-xl py-2 border border-brand-primary-start/10 z-50">
+                <div className="fixed inset-x-4 top-24 md:absolute md:inset-x-auto md:w-80 md:right-0 md:top-auto md:mt-4 md:left-auto bg-white rounded-2xl shadow-xl py-2 border border-brand-primary-start/10 z-50">
                   <div className="px-4 py-2 border-b border-gray-100">
                     <h3 className="text-sm font-bold text-gray-900">Notifications</h3>
                   </div>
@@ -273,8 +274,10 @@ const DashboardLayout = () => {
           </div>
         </header>
 
-        <main className="flex-1 p-8 overflow-auto">
-          <Outlet />
+        <main className="flex-1 p-4 md:px-[5%] overflow-auto">
+          <div key={location.pathname} className="animate-fade-in text-left">
+            <Outlet />
+          </div>
         </main>
       </div>
 

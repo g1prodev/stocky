@@ -151,7 +151,7 @@ const FinancialAnalytics = () => {
         // Filter Lists
         const filteredInvestments = masterInvestments.filter(i => isInRange(i.created_at));
         const filteredBills = masterBills.filter(b => isInRange(b.created_at));
-        const filteredReturns = masterReturns.filter(r => isInRange(r.created_at));
+        const filteredReturns = masterReturns.filter(r => isInRange(r.return_date));
 
         // 2. Total Investment (Dynamic)
         const dynInv = filteredInvestments.reduce((acc, curr) => acc + (curr.purchase_price * (curr.total_quantity_added || 0)), 0);
@@ -250,22 +250,22 @@ const FinancialAnalytics = () => {
 
     // --- RENDER HELPERS ---
 
-    const renderSection = (title: string, data: any[], type: 'investments' | 'bills' | 'returns', renderRow: (item: any) => React.ReactNode) => (
+    const renderSection = (title: string, data: any[], type: 'investments' | 'bills' | 'returns', headerContent: React.ReactNode, renderRow: (item: any) => React.ReactNode) => (
         <Card className="mb-8 overflow-hidden rounded-3xl shadow-soft border-none bg-white">
-            <div className="p-6 bg-white border-b border-gray-100 flex justify-between items-center">
-                <div className="flex items-center gap-4">
+            <div className="p-4 md:p-6 bg-white border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div className="flex items-center gap-3 md:gap-4 w-full md:w-auto">
                     <input
                         type="checkbox"
                         onChange={(e) => toggleSelectAll(type, e.target.checked)}
                         className="rounded-lg border-gray-300 w-5 h-5 text-brand-secondary focus:ring-brand-secondary"
                     />
-                    <h3 className="font-bold text-xl text-gray-800">{title} <span className="text-gray-400 text-sm font-normal ml-2">({data.length})</span></h3>
+                    <h3 className="font-bold text-lg md:text-xl text-gray-800 flex-1 md:flex-none">{title} <span className="text-gray-400 text-sm font-normal ml-2">({data.length})</span></h3>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex gap-2 md:gap-3 w-full md:w-auto">
                     <Button
                         size="sm"
                         variant="ghost"
-                        className="text-red-500 hover:bg-red-50 hover:text-red-600 rounded-xl px-4"
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600 rounded-xl px-4 flex-1 md:flex-none justify-center h-10 md:h-9"
                         onClick={() => handleBulkAction(type, 'reject')}
                         disabled={!data.some(i => i.selected)}
                     >
@@ -273,7 +273,7 @@ const FinancialAnalytics = () => {
                     </Button>
                     <Button
                         size="sm"
-                        className="bg-brand-secondary hover:opacity-90 text-white rounded-xl shadow-md shadow-green-100 px-6"
+                        className="bg-brand-secondary hover:opacity-90 text-white rounded-xl shadow-md shadow-green-100 px-6 flex-1 md:flex-none justify-center h-10 md:h-9"
                         onClick={() => handleBulkAction(type, 'approve')}
                         disabled={!data.some(i => i.selected)}
                     >
@@ -281,17 +281,25 @@ const FinancialAnalytics = () => {
                     </Button>
                 </div>
             </div>
+            
+            {/* Desktop Header Row */}
+            {data.length > 0 && (
+                <div className="hidden md:flex px-5 py-3 bg-gray-50/50 text-xs font-semibold text-gray-500 uppercase tracking-wider gap-4 border-b border-gray-50 pl-[3.25rem]">
+                    {headerContent}
+                </div>
+            )}
+
             <div className="divide-y divide-gray-50 max-h-[400px] overflow-y-auto">
                 {data.length === 0 ? (
                     <div className="p-12 text-center text-gray-400 text-sm bg-gray-50/50">No pending items</div>
                 ) : (
                     data.map(item => (
-                        <div key={item.id} className={`p-5 flex items-center gap-4 hover:bg-brand-bg transition-colors ${item.selected ? 'bg-orange-50' : ''}`}>
+                        <div key={item.id} className={`p-4 md:p-5 flex items-start md:items-center gap-3 md:gap-4 hover:bg-brand-bg transition-colors ${item.selected ? 'bg-orange-50' : ''}`}>
                             <input
                                 type="checkbox"
                                 checked={!!item.selected}
                                 onChange={() => toggleSelectOne(type, item.id)}
-                                className="rounded-lg border-gray-300 w-5 h-5 text-brand-secondary focus:ring-brand-secondary"
+                                className="mt-1 md:mt-0 rounded-lg border-gray-300 w-5 h-5 text-brand-secondary focus:ring-brand-secondary flex-shrink-0"
                             />
                             {renderRow(item)}
                         </div>
@@ -309,16 +317,16 @@ const FinancialAnalytics = () => {
                     <p className="text-sm text-gray-500 mt-1 font-medium">Double-Entry Approval System</p>
                 </div>
 
-                <div className="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100 flex items-center">
+                <div className="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100 flex items-center w-full sm:w-auto overflow-x-auto">
                     <button
                         onClick={() => setActiveTab('pending')}
-                        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${activeTab === 'pending' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${activeTab === 'pending' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                     >
                         Pending Approvals
                     </button>
                     <button
                         onClick={() => setActiveTab('reports')}
-                        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${activeTab === 'reports' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${activeTab === 'reports' ? 'bg-brand-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                     >
                         Live Reports
                     </button>
@@ -327,30 +335,102 @@ const FinancialAnalytics = () => {
 
             {activeTab === 'pending' ? (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                    {renderSection('Pending Investments', pendingInvestments, 'investments', (item: Medicine) => (
-                        <div className="flex-1 grid grid-cols-12 gap-4 text-sm items-center">
-                            <div className="col-span-4 font-medium text-gray-900">{item.name}</div>
-                            <div className="col-span-3 text-gray-500">{item.batch_no}</div>
-                            <div className="col-span-3 text-gray-600">Qty: {item.total_quantity_added || item.stock_packets}</div>
-                            <div className="col-span-2 text-right font-mono text-gray-900">₹{item.purchase_price}</div>
+                    {renderSection(
+                        'Pending Investments', 
+                        pendingInvestments, 
+                        'investments', 
+                        (
+                            <div className="flex-1 grid grid-cols-12 gap-4">
+                                <div className="col-span-4">Medicine Name</div>
+                                <div className="col-span-3">Batch No</div>
+                                <div className="col-span-3">Quantity</div>
+                                <div className="col-span-2 text-right">Price</div>
+                            </div>
+                        ),
+                        (item: Medicine) => (
+                        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 text-sm items-start md:items-center">
+                            <div className="md:col-span-4 font-medium text-gray-900">
+                                <span className="md:hidden text-xs text-gray-400 block mb-1">Name</span>
+                                {item.name}
+                            </div>
+                            <div className="md:col-span-3 text-gray-500 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Batch:</span>
+                                <span>{item.batch_no}</span>
+                            </div>
+                            <div className="md:col-span-3 text-gray-600 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Qty:</span>
+                                <span>{item.total_quantity_added || item.stock_packets}</span>
+                            </div>
+                            <div className="md:col-span-2 text-right font-mono text-gray-900 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Price:</span>
+                                <span>₹{item.purchase_price}</span>
+                            </div>
                         </div>
                     ))}
 
-                    {renderSection('Pending Bills', pendingBills, 'bills', (item: Bill) => (
-                        <div className="flex-1 grid grid-cols-12 gap-4 text-sm items-center">
-                            <div className="col-span-4 font-medium text-gray-900">{item.customer_name}</div>
-                            <div className="col-span-3 text-gray-500">{format(new Date(item.created_at), 'dd MMM HH:mm')}</div>
-                            <div className="col-span-3 text-gray-600 truncate">{item.payment_mode}</div>
-                            <div className="col-span-2 text-right font-mono text-green-600">+₹{item.total_amount}</div>
+                    {renderSection(
+                        'Pending Bills', 
+                        pendingBills, 
+                        'bills', 
+                        (
+                            <div className="flex-1 grid grid-cols-12 gap-4">
+                                <div className="col-span-4">Customer</div>
+                                <div className="col-span-3">Date</div>
+                                <div className="col-span-3">Payment</div>
+                                <div className="col-span-2 text-right">Amount</div>
+                            </div>
+                        ),
+                        (item: Bill) => (
+                        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 text-sm items-start md:items-center">
+                            <div className="md:col-span-4 font-medium text-gray-900">
+                                <span className="md:hidden text-xs text-gray-400 block mb-1">Customer</span>
+                                {item.customer_name}
+                            </div>
+                            <div className="md:col-span-3 text-gray-500 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Date:</span>
+                                <span>{format(new Date(item.created_at), 'dd MMM HH:mm')}</span>
+                            </div>
+                            <div className="md:col-span-3 text-gray-600 truncate flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Mode:</span>
+                                <span>{item.payment_mode}</span>
+                            </div>
+                            <div className="md:col-span-2 text-right font-mono text-green-600 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Amount:</span>
+                                <span>+₹{item.total_amount}</span>
+                            </div>
                         </div>
                     ))}
 
-                    {renderSection('Pending Wholesaler Returns', pendingReturns, 'returns', (item: Return) => (
-                        <div className="flex-1 grid grid-cols-12 gap-4 text-sm items-center">
-                            <div className="col-span-4 font-medium text-gray-900">{item.medicine_name}</div>
-                            <div className="col-span-3 text-gray-500">{item.reason}</div>
-                            <div className="col-span-3 text-gray-600">Rate: ₹{item.return_rate}</div>
-                            <div className="col-span-2 text-right font-mono text-red-600">-₹{(item.total_refund_amount || 0).toFixed(2)}</div>
+                    {renderSection(
+                        'Pending Wholesaler Returns', 
+                        pendingReturns, 
+                        'returns', 
+                        (
+                            <div className="flex-1 grid grid-cols-12 gap-4">
+                                <div className="col-span-4">Medicine</div>
+                                <div className="col-span-3">Reason</div>
+                                <div className="col-span-3">Rate</div>
+                                <div className="col-span-2 text-right">Refund</div>
+                            </div>
+                        ),
+                        (item: Return) => (
+                        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 text-sm items-start md:items-center">
+                            <div className="md:col-span-4 font-medium text-gray-900">
+                                <span className="md:hidden text-xs text-gray-400 block mb-1">Medicine</span>
+                                {item.medicine_name}
+                            </div>
+                            <div className="md:col-span-3 text-gray-500 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Reason:</span>
+                                <span>{item.reason}</span>
+                            </div>
+                            <div className="md:col-span-3 text-gray-600 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Rate:</span>
+                                <span>₹{item.return_rate}</span>
+                            </div>
+                            <div className="md:col-span-2 text-right font-mono text-red-600 flex justify-between md:block">
+                                <span className="md:hidden text-xs text-gray-400">Refund:</span>
+                                <span>-₹{(item.total_refund_amount || 0).toFixed(2)}</span>
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -399,7 +479,9 @@ const FinancialAnalytics = () => {
                                     label="From"
                                     labelAlign='left'
                                     value={dateRange.start}
+                                    align="right"
                                     maxDate={dateRange.end || undefined}
+                                    className="w-full [&>label]:w-12"
                                     onChange={(date) => {
                                         const newStart = startOfDay(date);
                                         if (dateRange.end && newStart > dateRange.end) {
@@ -420,6 +502,7 @@ const FinancialAnalytics = () => {
                                     value={dateRange.end}
                                     minDate={dateRange.start || undefined}
                                     align="right"
+                                    className="w-full [&>label]:w-12"
                                     onChange={(date) => {
                                         const newEnd = endOfDay(date);
                                         if (dateRange.start && newEnd < dateRange.start) {
@@ -434,55 +517,55 @@ const FinancialAnalytics = () => {
                     </div>
 
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-8">
                         {/* Metric 1 - Total Investment (Dynamic) */}
-                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                        <Card className="p-5 md:p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
                             {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-brand-primary-start rounded-full border-t-transparent"></div></div>}
-                            <div className="flex items-center gap-5 mb-6">
-                                <div className="p-4 bg-blue-50 text-blue-500 rounded-2xl group-hover:scale-110 transition-transform">
-                                    <Wallet className="h-7 w-7" />
+                            <div className="flex items-center gap-4 md:gap-5 mb-4 md:mb-6">
+                                <div className="p-3 md:p-4 bg-blue-50 text-blue-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <Wallet className="h-6 w-6 md:h-7 md:w-7" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Total Investment</p>
-                                    <p className="text-xs text-blue-400 font-medium mt-0.5">Filtered Range</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-400 uppercase tracking-wide">Total Investment</p>
+                                    <p className="text-[10px] md:text-xs text-blue-400 font-medium mt-0.5">Filtered Range</p>
                                 </div>
                             </div>
-                            <h3 className="text-4xl font-extrabold text-gray-800 tracking-tight">₹{totalInvestmentFiltered.toLocaleString()}</h3>
+                            <h3 className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-tight">₹{totalInvestmentFiltered.toLocaleString()}</h3>
                         </Card>
 
                         {/* Metric 2 - Live Stock Value (Static) */}
-                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                        <Card className="p-5 md:p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
                             {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-amber-500 rounded-full border-t-transparent"></div></div>}
-                            <div className="flex items-center gap-5 mb-6">
-                                <div className="p-4 bg-orange-50 text-orange-500 rounded-2xl group-hover:scale-110 transition-transform">
-                                    <Package className="h-7 w-7" />
+                            <div className="flex items-center gap-4 md:gap-5 mb-4 md:mb-6">
+                                <div className="p-3 md:p-4 bg-orange-50 text-orange-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <Package className="h-6 w-6 md:h-7 md:w-7" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Live Stock Value</p>
-                                    <p className="text-xs text-orange-400 font-medium mt-0.5">Current Assets</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-400 uppercase tracking-wide">Live Stock Value</p>
+                                    <p className="text-[10px] md:text-xs text-orange-400 font-medium mt-0.5">Current Assets</p>
                                 </div>
                             </div>
-                            <h3 className="text-4xl font-extrabold text-gray-800 tracking-tight">
+                            <h3 className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-tight">
                                 ₹{liveStockValue.toLocaleString()}
                             </h3>
                         </Card>
 
                         {/* Metric 3 - Net Profit (Dynamic) */}
-                        <Card className="p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                        <Card className="p-5 md:p-8 bg-white border-none shadow-soft rounded-3xl relative overflow-hidden group hover:shadow-lg transition-all duration-300">
                             {isLoadingMaster && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-10"><div className="animate-spin h-6 w-6 border-2 border-brand-secondary rounded-full border-t-transparent"></div></div>}
-                            <div className="flex items-center gap-5 mb-6">
-                                <div className="p-4 bg-teal-50 text-teal-500 rounded-2xl group-hover:scale-110 transition-transform">
-                                    <TrendingUp className="h-7 w-7" />
+                            <div className="flex items-center gap-4 md:gap-5 mb-4 md:mb-6">
+                                <div className="p-3 md:p-4 bg-teal-50 text-teal-500 rounded-2xl group-hover:scale-110 transition-transform">
+                                    <TrendingUp className="h-6 w-6 md:h-7 md:w-7" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-wide">Net Profit</p>
-                                    <p className="text-xs text-teal-400 font-medium mt-0.5">Real Money In</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-400 uppercase tracking-wide">Net Profit</p>
+                                    <p className="text-[10px] md:text-xs text-teal-400 font-medium mt-0.5">Real Money In</p>
                                 </div>
                             </div>
-                            <h3 className={`text-4xl font-extrabold tracking-tight ${netProfitFiltered >= 0 ? 'text-brand-secondary' : 'text-red-500'}`}>
+                            <h3 className={`text-3xl md:text-4xl font-extrabold tracking-tight ${netProfitFiltered >= 0 ? 'text-brand-secondary' : 'text-red-500'}`}>
                                 ₹{netProfitFiltered.toLocaleString()}
                             </h3>
-                            <div className="mt-3 text-xs font-medium text-gray-400 bg-gray-50 inline-block px-3 py-1 rounded-full">
+                            <div className="mt-2 md:mt-3 text-[10px] md:text-xs font-medium text-gray-400 bg-gray-50 inline-block px-3 py-1 rounded-full">
                                 Sales: <span className="text-gray-600">+{salesProfitFiltered.toFixed(0)}</span> | Returns: <span className="text-red-400">{returnImpactFiltered.toFixed(0)}</span>
                             </div>
                         </Card>

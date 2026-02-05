@@ -27,6 +27,23 @@ const Login = () => {
     setLoading(true);
     setErrors({});
 
+    const newErrors: typeof errors = {};
+    if (!formData.email) {
+      newErrors.email = 'Email is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
+      newErrors.email = 'Please enter a valid email address';
+    }
+
+    if (!formData.password) {
+      newErrors.password = 'Password is required';
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      setLoading(false);
+      return;
+    }
+
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: formData.email,
@@ -161,7 +178,7 @@ const Login = () => {
                   <input
                     type="text"
                     name="email"
-                    required
+                    autoComplete='off'
                     value={formData.email}
                     onChange={handleChange}
                     placeholder="pharmacy@example.com"
@@ -178,7 +195,7 @@ const Login = () => {
                   <input
                     type="password"
                     name="password"
-                    required
+                    autoComplete='off'
                     value={formData.password}
                     onChange={handleChange}
                     placeholder="••••••••"
