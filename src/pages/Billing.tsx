@@ -86,6 +86,7 @@ const Billing = () => {
       .from('medicines')
       .select('*')
       .or(`name.ilike.%${searchTerm}%,composition.ilike.%${searchTerm}%`)
+      .or('stock_packets.gt.0,stock_loose.gt.0')
       .gt('expiry_date', new Date().toISOString().split('T')[0]) 
       .limit(10);
       

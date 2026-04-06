@@ -19,6 +19,13 @@ export interface Medicine {
   created_at?: string;
 }
 
+export interface AggregatedStockItem {
+  user_id: string;
+  name: string;
+  composition: string;
+  total_packets: number;
+}
+
 export interface MedicineInsert extends Omit<Medicine, 'id' | 'created_at'> { }
 
 export interface CartItem extends Medicine {

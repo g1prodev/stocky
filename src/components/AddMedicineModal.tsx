@@ -46,6 +46,16 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   
   const [isEditing, setIsEditing] = useState(!isViewMode);
 
+  const [searchResults, setSearchResults] = useState<Medicine[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [isSelectedFromCatalog, setIsSelectedFromCatalog] = useState(false);
+
+  // Suggested wholesalers state
+  const [wholesalerResults, setWholesalerResults] = useState<string[]>([]);
+  const [isWholesalerSearching, setIsWholesalerSearching] = useState(false);
+  const [showWholesalerDropdown, setShowWholesalerDropdown] = useState(false);
+
   // Define a form state type that allows empty strings for numeric fields
   type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'stock_packets' | 'stock_loose' | 'mrp' | 'purchase_price'> & {
     units_per_packet: number | '';
@@ -84,6 +94,117 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     setIsEditing(!isViewMode);
   }, [initialData, isViewMode, isOpen]);
 
+  // Debounced search for medicine autofill
+  useEffect(() => {
+    // Only search if we are adding a new medicine (not editing an existing one)
+    // and if there's enough characters
+    if (initialData || !formData.name.trim() || formData.name.length < 2) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      return;
+    }
+
+    const delayDebounceFn = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+         const { data, error } = await supabase
+            .from('universal_medicines')
+            .select('*')
+            .ilike('name', `%${formData.name}%`)
+            .limit(5);
+
+         if (error) throw error;
+         
+         // Remove duplicates by name to avoid clutter
+         if (data) {
+            const mappedData = data.map((m: any) => ({
+                 ...m,
+                 company: m.manufacturer || m.company,
+                 quantity_type: m.category || 'Strip'
+            }));
+            const uniqueMeds = Array.from(new Map(mappedData.map((m: any) => [m.name.toLowerCase(), m])).values());
+            setSearchResults(uniqueMeds as Medicine[]);
+            setShowDropdown(true);
+         }
+      } catch (err) {
+         console.error('Error fetching suggestions:', err);
+      } finally {
+         setIsSearching(false);
+      }
+    }, 400);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [formData.name, initialData]);
+
+  // Debounced search for wholesaler auto-suggest
+  useEffect(() => {
+    if (!formData.purchased_from.trim() || formData.purchased_from.length < 2) {
+      setWholesalerResults([]);
+      setShowWholesalerDropdown(false);
+      return;
+    }
+
+    const delayDebounceFn = setTimeout(async () => {
+      setIsWholesalerSearching(true);
+      try {
+         const { data, error } = await supabase
+            .from('medicines')
+            .select('purchased_from')
+            .ilike('purchased_from', `%${formData.purchased_from}%`)
+            .limit(50);
+
+         if (error) throw error;
+         
+         if (data) {
+            const validWholesalers = data
+                .map((m: any) => m.purchased_from?.trim())
+                .filter(Boolean);
+
+            const uniqueWholesalers = Array.from(
+                new Map(
+                  validWholesalers.map((name) => [name.toLowerCase(), name])
+                ).values()
+            ).slice(0, 5) as string[];
+
+            setWholesalerResults(uniqueWholesalers);
+            
+            if (document.activeElement?.getAttribute('name') === 'purchased_from') {
+               setShowWholesalerDropdown(true);
+            }
+         }
+      } catch (err) {
+         console.error('Error fetching wholesaler suggestions:', err);
+      } finally {
+         setIsWholesalerSearching(false);
+      }
+    }, 400);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [formData.purchased_from]);
+
+  const handleWholesalerSuggestionClick = (wholesaler: string) => {
+      setFormData(prev => ({
+          ...prev,
+          purchased_from: wholesaler,
+      }));
+      setWholesalerResults([]);
+      setShowWholesalerDropdown(false);
+  };
+
+  const handleSuggestionClick = (medicine: Medicine) => {
+      setFormData(prev => ({
+          ...prev,
+          name: medicine.name,
+          composition: medicine.composition || '',
+          company: medicine.company || '',
+          units_per_packet: medicine.units_per_packet || '',
+          quantity_type: medicine.quantity_type || 'Strip',
+      }));
+      setIsSelectedFromCatalog(true);
+      setSearchResults([]);
+      setShowDropdown(false);
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     if (!isEditing) return;
     const { name, value } = e.target;
@@ -91,6 +212,10 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   };
 
   const updateField = (name: string, value: any) => {
+     if (name === 'name') {
+         setIsSelectedFromCatalog(false);
+     }
+  
      if (['units_per_packet', 'stock_packets', 'stock_loose', 'mrp', 'purchase_price'].includes(name)) {
         if (value === '') {
           setFormData(prev => ({ ...prev, [name]: '' }));
@@ -174,7 +299,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
       if (!user) throw new Error("You must be logged in to modify stock.");
 
-      let error;
+      let privateTableError;
 
       const submitData = {
         ...formData,
@@ -186,20 +311,38 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         user_id: user.id
       };
 
+      // Step 1 (Private Insert)
       if (initialData?.id) {
-        const { error: updateError } = await supabase
+        const { error } = await supabase
           .from('medicines')
           .update(submitData)
           .eq('id', initialData.id);
-        error = updateError;
+        privateTableError = error;
       } else {
-        const { error: insertError } = await supabase
+        const { error } = await supabase
           .from('medicines')
           .insert([submitData]);
-        error = insertError;
+        privateTableError = error;
+        
+        // Step 2 (Auto-Promote)
+        if (!privateTableError && !isSelectedFromCatalog) {
+          const universalData = {
+              name: formData.name.trim(),
+              composition: formData.composition,
+              manufacturer: formData.company,
+              units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
+              category: formData.quantity_type
+          };
+          
+          await supabase
+              .from('universal_medicines')
+              .insert([universalData]);
+              
+          // Crucial Error Handling: We ignore any error returned above
+        }
       }
 
-      if (error) throw error;
+      if (privateTableError) throw privateTableError;
 
       onSuccess();
       
@@ -274,7 +417,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               <div className="space-y-4">
                   <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Basic Information</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div className="sm:col-span-1">
+                    <div className="sm:col-span-1 relative">
                       <Input 
                         label="Name"
                         icon={Pill}
@@ -285,7 +428,44 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                         disabled={!isEditing}
                         error={errors.name}
                         placeholder="Medicine Name"
+                        onFocus={() => {
+                          if (!initialData && formData.name.trim().length >= 2) {
+                            setShowDropdown(true);
+                          }
+                        }}
+                        onBlur={() => setShowDropdown(false)}
                       />
+                      {showDropdown && (searchResults.length > 0 || isSearching) && (
+                        <div className="absolute z-50 w-full mt-1 bg-white border border-gray-100 rounded-xl shadow-xl max-h-60 overflow-y-auto overflow-x-hidden">
+                          {isSearching ? (
+                            <div className="p-4 text-center text-sm text-gray-400 flex justify-center items-center">
+                              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Searching...
+                            </div>
+                          ) : (
+                            <ul className="py-2">
+                              {searchResults.map((med, index) => (
+                                <li 
+                                  key={med.id || index} 
+                                  className="px-4 py-3 hover:bg-brand-primary-start/5 cursor-pointer border-b border-gray-50 last:border-0 transition-colors"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault(); // Prevent blur
+                                    handleSuggestionClick(med);
+                                  }}
+                                >
+                                  <div className="font-semibold text-gray-800 truncate mb-0.5">{med.name}</div>
+                                  <div className="text-xs text-gray-500 truncate flex items-center gap-1.5">
+                                    <FlaskConical className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{med.composition || 'N/A'}</span>
+                                    <span className="text-gray-300">•</span>
+                                    <Building2 className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{med.company || 'N/A'}</span>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="sm:col-span-1">
                       <Input 
@@ -307,7 +487,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               <div className="space-y-4">
                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Supply Chain</h4>
                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div className="sm:col-span-1">
+                    <div className="sm:col-span-1 relative">
                       <Input 
                         label="Purchased From"
                         icon={Truck}
@@ -318,7 +498,40 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                         disabled={!isEditing}
                         error={errors.purchased_from}
                         placeholder="Wholesaler Name"
+                        onFocus={() => {
+                          if (formData.purchased_from.trim().length >= 2) {
+                            setShowWholesalerDropdown(true);
+                          }
+                        }}
+                        onBlur={() => setShowWholesalerDropdown(false)}
                       />
+                      {showWholesalerDropdown && (wholesalerResults.length > 0 || isWholesalerSearching) && (
+                        <div className="absolute z-50 w-full mt-1 bg-white border border-gray-100 rounded-xl shadow-xl max-h-60 overflow-y-auto overflow-x-hidden">
+                          {isWholesalerSearching ? (
+                            <div className="p-4 text-center text-sm text-gray-400 flex justify-center items-center">
+                              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Searching...
+                            </div>
+                          ) : (
+                            <ul className="py-2">
+                              {wholesalerResults.map((ws, index) => (
+                                <li 
+                                  key={index} 
+                                  className="px-4 py-3 hover:bg-brand-primary-start/5 cursor-pointer border-b border-gray-50 last:border-0 transition-colors"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault(); // Prevent blur
+                                    handleWholesalerSuggestionClick(ws);
+                                  }}
+                                >
+                                  <div className="font-semibold text-gray-800 truncate flex items-center gap-2">
+                                     <Truck className="h-4 w-4 text-gray-400" />
+                                     {ws}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="sm:col-span-1">
                       <Input 

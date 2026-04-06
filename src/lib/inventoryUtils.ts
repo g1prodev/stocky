@@ -32,12 +32,11 @@ export async function checkInventoryNotifications(): Promise<NotificationItem[]>
     const todayStr = format(today, 'yyyy-MM-dd');
 
     // 2. Low Stock Check
-    // Query medicines where stock_packets <= threshold AND expiry_date >= today
+    // Query aggregated_stock_view where total_packets <= threshold
     const { data: lowStockItems, error: stockError } = await supabase
-      .from('medicines')
-      .select('name, stock_packets')
-      .lte('stock_packets', defaultLowStock)
-      .gte('expiry_date', todayStr) // Exclude already expired items from restock alerts
+      .from('aggregated_stock_view')
+      .select('name, total_packets')
+      .lte('total_packets', defaultLowStock)
       .limit(5); // Limit to avoid massive lists
 
     if (!stockError && lowStockItems) {
@@ -45,7 +44,7 @@ export async function checkInventoryNotifications(): Promise<NotificationItem[]>
         notifications.push({
           id: `low-stock-${item.name}-${Date.now()}`,
           title: 'Restock Needed',
-          message: `${item.name} is below limit (${item.stock_packets} / ${defaultLowStock})`,
+          message: `${item.name} is below limit (${item.total_packets} / ${defaultLowStock})`,
           type: 'warning'
         });
       });

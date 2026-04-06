@@ -1,10 +1,10 @@
 import { X, Copy, AlertTriangle, MapPin } from 'lucide-react';
-import { type Medicine } from '../types';
+import { type AggregatedStockItem } from '../types';
 
 interface LowStockModalProps {
   isOpen: boolean;
   onClose: () => void;
-  lowStockItems: Medicine[];
+  lowStockItems: AggregatedStockItem[];
 }
 
 const LowStockModal = ({ isOpen, onClose, lowStockItems }: LowStockModalProps) => {
@@ -59,20 +59,20 @@ const LowStockModal = ({ isOpen, onClose, lowStockItems }: LowStockModalProps) =
                 </tr>
               ) : (
                 lowStockItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-red-50/30 transition-colors">
+                  <tr key={`${item.name}-${item.composition}`} className="hover:bg-red-50/30 transition-colors">
                     <td className="px-6 py-3">
                       <p className="font-bold text-gray-900">{item.name}</p>
                       <p className="text-xs text-gray-500">{item.composition}</p>
                     </td>
                     <td className="px-6 py-3">
                       <span className="font-medium text-red-600 bg-red-50 px-2 py-1 rounded">
-                        {item.stock_packets} Packs + {item.stock_loose} Loose
+                        {item.total_packets} Packs
                       </span>
                     </td>
                     <td className="px-6 py-3 text-gray-600">
                       <div className="flex items-center gap-1">
                         <MapPin className="h-3 w-3 text-gray-400" />
-                        {item.location || 'N/A'}
+                        N/A
                       </div>
                     </td>
                     <td className="px-6 py-3 text-right">

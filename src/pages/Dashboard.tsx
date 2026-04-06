@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
-import { type Bill, type Medicine } from '../types';
+import { type Bill, type Medicine, type AggregatedStockItem } from '../types';
 import BillDetailsModal from '../components/BillDetailsModal';
 import LowStockModal from '../components/LowStockModal';
 import { Card } from '../components/ui/Card';
@@ -26,7 +26,7 @@ const Dashboard = () => {
     lowStockThreshold: 10
   });
   const [recentBills, setRecentBills] = useState<Bill[]>([]);
-  const [lowStockItems, setLowStockItems] = useState<Medicine[]>([]);
+  const [lowStockItems, setLowStockItems] = useState<AggregatedStockItem[]>([]);
   
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
@@ -53,14 +53,14 @@ const Dashboard = () => {
       const todayISO = today.toISOString();
 
       // Parallel data fetching
-      const [salesData, medicinesData, recentBillsData] = await Promise.all([
+      const [salesData, medicinesData, recentBillsData, lowStockData] = await Promise.all([
         // 1. Fetch today's bills for sales total and count
         supabase
           .from('bills')
           .select('total_amount')
           .gte('created_at', todayISO),
         
-        // 2. Fetch all medicines to calculate low stock and expiring soon
+        // 2. Fetch all medicines to calculate expiring soon
         supabase
           .from('medicines')
           .select('*'),
@@ -70,7 +70,13 @@ const Dashboard = () => {
           .from('bills')
           .select('*, bill_items(*)') // Also fetch items if needed, but select * is fine
           .order('created_at', { ascending: false })
-          .limit(5)
+          .limit(5),
+          
+        // 4. Fetch Low Stock from aggregated_stock_view using the threshold filter
+        supabase
+          .from('aggregated_stock_view')
+          .select('*')
+          .lte('total_packets', stockThreshold)
       ]);
 
       // Process Sales Data
@@ -82,12 +88,7 @@ const Dashboard = () => {
       todayDate.setHours(0, 0, 0, 0);
 
       const allMedicines = (medicinesData.data as Medicine[]) || [];
-      
-      // Low Stock: Count <= threshold AND Not Expired
-      const lowStock = allMedicines.filter(m => 
-        m.stock_packets <= stockThreshold && 
-        new Date(m.expiry_date) >= todayDate
-      );
+      const lowStock = (lowStockData.data as any[]) || [];
       
       const expiryDateLimit = addDays(new Date(), threshold);
       
