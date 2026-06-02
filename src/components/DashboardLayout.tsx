@@ -13,7 +13,8 @@ import {
   X,
   User,
   History,
-  DollarSign
+  DollarSign,
+  Shield
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { checkInventoryNotifications } from '../lib/inventoryUtils';
@@ -23,7 +24,7 @@ const DashboardLayout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [user, setUser] = useState<{ name: string; email: string; photoURL?: string } | null>(null);
+  const [user, setUser] = useState<{ name: string; email: string; photoURL?: string; is_admin?: boolean } | null>(null);
   const [notifications, setNotifications] = useState<{ id: string | number; title: string; message: string; time: string; unread: boolean }[]>([]);
   const navigate = useNavigate();
   const location = useLocation();
@@ -46,10 +47,17 @@ const DashboardLayout = () => {
           .eq('id', authUser.id)
           .single();
 
+        const { data: statusData } = await supabase
+          .from('user_status')
+          .select('is_admin')
+          .eq('user_id', authUser.id)
+          .single();
+
         setUser({
           name: profile?.owner_name || authUser.user_metadata?.full_name || 'User',
           email: authUser.email || '',
-          photoURL: authUser.user_metadata?.avatar_url
+          photoURL: authUser.user_metadata?.avatar_url,
+          is_admin: statusData?.is_admin || false
         });
       }
     };
@@ -89,6 +97,7 @@ const DashboardLayout = () => {
 
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
+    ...(user?.is_admin ? [{ icon: Shield, label: 'Admin', path: '/admin' }] : []),
     { icon: ShoppingCart, label: 'Billing', path: '/billing' },
     { icon: Package, label: 'Inventory', path: '/inventory' },
     { icon: History, label: 'Sales History', path: '/sales-history' },
@@ -239,7 +248,7 @@ const DashboardLayout = () => {
                 )}
                 <div className="hidden md:block text-left">
                   <p className="text-sm font-bold text-gray-800 leading-tight">{user?.name || 'Loading...'}</p>
-                  <p className="text-xs text-gray-400 font-medium">Admin</p>
+                  <p className="text-xs text-gray-400 font-medium">{user?.is_admin ? 'Admin' : 'User'}</p>
                 </div>
               </button>
 

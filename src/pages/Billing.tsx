@@ -43,6 +43,40 @@ const Billing = () => {
       message: ''
   });
 
+  // --- Draft Bill Logic (Local Storage) ---
+  useEffect(() => {
+    const savedBill = localStorage.getItem('stocky_draft_bill');
+    if (savedBill) {
+      try {
+        const parsed = JSON.parse(savedBill);
+        if (parsed.customerName) setCustomerName(parsed.customerName);
+        if (parsed.phone) setPhone(parsed.phone);
+        if (parsed.doctorName) setDoctorName(parsed.doctorName);
+        if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
+        if (parsed.cart) setCart(parsed.cart);
+      } catch (e) {
+        console.error('Failed to parse draft bill', e);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    // Only save if there's actually some data
+    if (customerName || phone || doctorName || cart.length > 0) {
+      const draftBill = {
+        customerName,
+        phone,
+        doctorName,
+        paymentMode,
+        cart,
+      };
+      localStorage.setItem('stocky_draft_bill', JSON.stringify(draftBill));
+    } else {
+       // if completely empty, might as well clear it so we don't save empty state
+       localStorage.removeItem('stocky_draft_bill');
+    }
+  }, [customerName, phone, doctorName, paymentMode, cart]);
+
   // --- Search Logic ---
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
@@ -230,6 +264,7 @@ const Billing = () => {
       setPhone('');
       setDoctorName('');
       setErrors({});
+      localStorage.removeItem('stocky_draft_bill');
       
     } catch (err: any) {
       // console.error(err);

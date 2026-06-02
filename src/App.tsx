@@ -18,6 +18,8 @@ import Returns from './pages/Returns';
 import FinancialAnalytics from './pages/FinancialAnalytics';
 import Settings from './pages/Settings';
 import Notifications from './pages/Notifications';
+import Admin from './pages/Admin';
+import UserStatusWrapper from './components/UserStatusWrapper';
 
 import { checkInventoryNotifications } from './lib/inventoryUtils';
 
@@ -107,11 +109,14 @@ function AppContent() {
           path="/"
           element={
             <ProtectedRoute>
-              <DashboardLayout />
+              <UserStatusWrapper>
+                <DashboardLayout />
+              </UserStatusWrapper>
             </ProtectedRoute>
           }
         >
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="admin" element={<Admin />} />
           <Route path="billing" element={<Billing />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="sales-history" element={<SalesHistory />} />
