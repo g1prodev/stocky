@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-const UserStatusWrapper = ({ children }: { children: React.ReactNode }) => {
+const UserStatusWrapper = ({ children }: { children: ReactNode }) => {
   const [status, setStatus] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
