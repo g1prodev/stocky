@@ -21,7 +21,7 @@ const Billing = () => {
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [sellerDLNumber, setSellerDLNumber] = useState<string | null>(null);
   const [sellerGstin, setSellerGstin] = useState<string | null>(null);
-  const [isGstEnabled, setIsGstEnabled] = useState(true);
+  const [isGstEnabled, setIsGstEnabled] = useState(false);
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
   const [errors, setErrors] = useState<{customerName?: string, phone?: string}>({});
@@ -111,7 +111,12 @@ const Billing = () => {
         if (data) {
           if (data.dl_number) setSellerDLNumber(data.dl_number);
           if (data.low_stock_threshold) setLowStockThreshold(data.low_stock_threshold);
-          if (data.gstin) setSellerGstin(data.gstin);
+          if (data.gstin) {
+            setSellerGstin(data.gstin);
+            setIsGstEnabled(true);
+          } else {
+            setIsGstEnabled(false);
+          }
         }
       }
     };
@@ -281,18 +286,21 @@ const Billing = () => {
       
       // 2. call RPC to get next sequence integer
       const { data: sequence, error: seqError } = await supabase.rpc('get_next_invoice_sequence', { 
-        date_input: dateKey 
+        date_input: dateKey,
+        p_is_gst: isGstEnabled
       });
 
       if (seqError) throw new Error("Failed to get invoice sequence: " + seqError.message);
       if (sequence === null || sequence === undefined) throw new Error("No sequence returned from server");
 
-      // 3. Format locally: INV-YYYYMMDD-HHmm-SEQUENCE
+      // 3. Format locally: INV-YYYYMMDD-HHmm-SEQUENCE (Regular) or INV-1-YYYYMMDD-HHmm-SEQUENCE (GST)
       const dateStr = format(now, 'yyyyMMdd');
       const timeStr = format(now, 'HHmm');
       const seqStr = sequence.toString().padStart(6, '0');
       
-      const invoiceNumber = `INV-${dateStr}-${timeStr}-${seqStr}`;
+      const invoiceNumber = isGstEnabled 
+        ? `INV-1-${dateStr}-${timeStr}-${seqStr}` 
+        : `INV-${dateStr}-${timeStr}-${seqStr}`;
 
       const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * item.cartQuantity), 0);
       const gstDetails = calculateGstDetails();
@@ -395,12 +403,20 @@ const Billing = () => {
              <div className="flex bg-gray-100 p-1 rounded-xl gap-1">
                <button
                  type="button"
-                 onClick={() => setIsGstEnabled(true)}
+                 onClick={() => {
+                   if (!sellerGstin) {
+                     setMessage({ type: 'error', text: 'Please add GSTIN in your profile to enable GST billing.' });
+                     setTimeout(() => setMessage(null), 3000);
+                     return;
+                   }
+                   setIsGstEnabled(true);
+                 }}
                  className={cn(
                    "px-4 py-2 text-xs font-bold rounded-lg transition-all",
                    isGstEnabled 
                      ? "bg-white text-brand-primary-start shadow-sm" 
-                     : "text-gray-500 hover:text-gray-700"
+                     : "text-gray-500 hover:text-gray-700",
+                   !sellerGstin && "opacity-50 cursor-not-allowed"
                  )}
                >
                  GST Invoice
@@ -515,12 +531,12 @@ const Billing = () => {
                   <table className="min-w-full divide-y divide-gray-100">
                     <thead className="hidden md:table-header-group bg-[#FFF5F0] sticky top-0 backdrop-blur-sm z-10">
                       <tr>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Medicine</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Batch</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Expiry</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Stock</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">MRP / PP</th>
-                        <th className="px-6 py-4 text-right">Action</th>
+                        <th className="px-6 py-2 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Medicine</th>
+                        <th className="px-6 py-2 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Batch</th>
+                        <th className="px-6 py-2 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Expiry</th>
+                        <th className="px-6 py-2 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Stock</th>
+                        <th className="px-6 py-2 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">MRP / PP</th>
+                        <th className="px-6 py-2 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-50 block md:table-row-group">
@@ -530,39 +546,39 @@ const Billing = () => {
                          
                          return (
                           <tr key={med.id} className={cn("block md:table-row hover:bg-brand-bg transition-colors border-b border-gray-100 md:border-none last:border-0", isExpired && "bg-red-50 hover:bg-red-100")}>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 flex justify-between md:block items-center">
                               <span className="md:hidden font-semibold text-gray-500">Medicine:</span>
                               <div className="text-right md:text-left">
                                 <div className="text-sm font-bold text-gray-800">{med.name}</div>
                                 <div className="text-xs text-gray-500">{med.composition}</div>
                               </div>
                             </td>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm text-gray-500 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 text-sm text-gray-500 flex justify-between md:block items-center">
                                <span className="md:hidden font-semibold text-gray-500">Batch:</span>
                                {med.batch_no}
                             </td>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 flex justify-between md:block items-center">
                                <span className="md:hidden font-semibold text-gray-500">Expiry:</span>
                                <span className={cn(
                                  "text-sm", 
                                  isExpired ? "text-red-600 font-bold flex items-center gap-1" : "text-gray-900"
-                               )}>
-                                 {med.expiry_date}
-                                 {isExpired && <AlertCircle className="h-3 w-3" />}
-                               </span>
+                                )}>
+                                  {med.expiry_date}
+                                  {isExpired && <AlertCircle className="h-3 w-3" />}
+                                </span>
                             </td>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm text-gray-900 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 text-sm text-gray-900 flex justify-between md:block items-center">
                               <span className="md:hidden font-semibold text-gray-500">Stock:</span>
                               <span>{med.stock_packets} Box + {med.stock_loose} Loose</span>
                             </td>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm font-semibold text-gray-900 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 text-sm font-semibold text-gray-900 flex justify-between md:block items-center">
                               <span className="md:hidden font-semibold text-gray-500">MRP / PP:</span>
                               <div>
                                 <div>₹{med.mrp}</div>
                                 <div className="text-xs text-emerald-600 mt-0.5">PP: ₹{med.purchase_price}</div>
                               </div>
                             </td>
-                            <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-right flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-4 py-1.5 md:px-6 md:py-2.5 text-right flex justify-between md:block items-center">
                               <span className="md:hidden font-semibold text-gray-500">Action:</span>
                               <Button 
                                 size="sm"
@@ -603,83 +619,82 @@ const Billing = () => {
                </h2>
                <span className="text-xs font-bold bg-white text-brand-primary-start px-3 py-1 rounded-full shadow-sm border border-brand-primary-start/10">{cart.length} Items</span>
             </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#F8F9FB]">
-              {cart.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-gray-400">
-                  <div className="bg-white p-6 rounded-full mb-4 shadow-sm border border-gray-100">
-                     <ShoppingCart className="h-8 w-8 text-gray-300" />
-                  </div>
-                  <p className="font-medium text-gray-500">Cart is empty</p>
-                  <p className="text-sm opacity-60 mt-1">Ready to create invoice</p>
-                </div>
-              ) : (
-                cart.map((item) => (
-                  <div key={item.id} className="relative flex flex-col p-4 bg-white rounded-2xl shadow-sm border border-gray-100 group">
-                    <div className="flex justify-between items-start mb-3">
-                       <div className="flex items-center gap-3">
-                         <div className="h-10 w-10 rounded-xl bg-brand-primary-start/10 text-brand-primary-start flex items-center justify-center font-bold">
-                            {item.name.charAt(0)}
-                         </div>
-                         <div>
-                           <h4 className="font-bold text-gray-900 text-sm line-clamp-1">{item.name}</h4>
-                           <p className="text-[10px] text-gray-500 uppercase tracking-wide">
-                             Batch: {item.batch_no} {isGstEnabled && `| GST: ${item.gst_rate || 12}%`}
-                           </p>
-                         </div>
-                       </div>
-                       <button 
-                         onClick={() => removeFromCart(item.id)}
-                         className="text-gray-300 hover:text-red-500 p-1 transition-colors"
-                       >
-                         <Trash2 className="h-4 w-4" />
-                       </button>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-3 items-end bg-gray-50 p-2 rounded-xl">
-                       <div className="relative">
-                         <label className="text-[9px] uppercase font-bold text-gray-400 mb-1 block pl-1">Quantity</label>
-                         <input 
-                           type="number" 
-                           min="1"
-                           value={item.cartQuantity}
-                           onChange={(e) => updateCartItem(item.id, 'cartQuantity', parseInt(e.target.value) || 0)}
-                           className="w-full text-sm font-bold bg-white border border-gray-200 rounded-lg py-1.5 px-3 focus:ring-2 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
-                         />
-                       </div>
-                       <div className="relative">
-                         <div className="flex justify-between items-baseline mb-1">
-                           <label className="text-[9px] uppercase font-bold text-gray-400 block pl-1 mb-0">Rate (₹)</label>
-                           <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">PP: ₹{item.purchase_price}</span>
-                         </div>
-                         <input 
-                           type="number" 
-                           step="0.01"
-                           value={item.sellingPrice}
-                           onChange={(e) => updateCartItem(item.id, 'sellingPrice', parseFloat(e.target.value) || 0)}
-                           className="w-full text-sm font-bold bg-white border border-gray-200 rounded-lg py-1.5 px-3 focus:ring-2 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
-                         />
-                       </div>
-                    </div>
-                    
-                    <div className="mt-3 flex flex-col gap-1 px-1 border-t border-dashed border-gray-100 pt-2">
-                      {isGstEnabled && (
-                        <div className="flex justify-between items-center text-[10px] text-gray-400">
-                          <span>Taxable Value: ₹{((item.cartQuantity * item.sellingPrice) - (item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100)))).toFixed(2)}</span>
-                          <span>GST Amt: ₹{(item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100))).toFixed(2)}</span>
+             <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-[#F8F9FB]">
+               {cart.length === 0 ? (
+                 <div className="h-full flex flex-col items-center justify-center text-gray-400">
+                   <div className="bg-white p-6 rounded-full mb-4 shadow-sm border border-gray-100">
+                      <ShoppingCart className="h-8 w-8 text-gray-300" />
+                   </div>
+                   <p className="font-medium text-gray-500">Cart is empty</p>
+                   <p className="text-sm opacity-60 mt-1">Ready to create invoice</p>
+                 </div>
+               ) : (
+                 cart.map((item) => (
+                   <div key={item.id} className="relative flex flex-col p-2.5 bg-white rounded-xl shadow-sm border border-gray-100 group">
+                     <div className="flex justify-between items-start mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="h-8 w-8 rounded-lg bg-brand-primary-start/10 text-brand-primary-start flex items-center justify-center font-bold text-xs">
+                             {item.name.charAt(0)}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-gray-900 text-xs line-clamp-1">{item.name}</h4>
+                            <p className="text-[9px] text-gray-500 uppercase tracking-wide">
+                              Batch: {item.batch_no} {isGstEnabled && `| GST: ${item.gst_rate || 12}%`}
+                            </p>
+                          </div>
                         </div>
-                      )}
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs text-gray-500 font-medium">Subtotal</span>
-                        <span className="text-sm font-black text-gray-800">
-                          ₹{(item.cartQuantity * item.sellingPrice).toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                        <button 
+                          onClick={() => removeFromCart(item.id)}
+                          className="text-gray-300 hover:text-red-500 p-0.5 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                     </div>
+                     
+                     <div className="grid grid-cols-2 gap-2 items-end bg-gray-50 p-1 rounded-lg">
+                        <div className="relative">
+                          <label className="text-[8px] uppercase font-bold text-gray-400 mb-0.5 block pl-1">Quantity</label>
+                          <input 
+                            type="number" 
+                            min="1"
+                            value={item.cartQuantity}
+                            onChange={(e) => updateCartItem(item.id, 'cartQuantity', parseInt(e.target.value) || 0)}
+                            className="w-full text-xs font-bold bg-white border border-gray-200 rounded-md py-1 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
+                          />
+                        </div>
+                        <div className="relative">
+                          <div className="flex justify-between items-baseline mb-0.5">
+                            <label className="text-[8px] uppercase font-bold text-gray-400 block pl-1 mb-0">Rate (₹)</label>
+                            <span className="text-[8px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">PP: ₹{item.purchase_price}</span>
+                          </div>
+                          <input 
+                            type="number" 
+                            step="0.01"
+                            value={item.sellingPrice}
+                            onChange={(e) => updateCartItem(item.id, 'sellingPrice', parseFloat(e.target.value) || 0)}
+                            className="w-full text-xs font-bold bg-white border border-gray-200 rounded-md py-1 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
+                          />
+                        </div>
+                     </div>
+                     
+                     <div className="mt-1.5 flex flex-col gap-0.5 px-1 border-t border-dashed border-gray-100 pt-1.5">
+                       {isGstEnabled && (
+                         <div className="flex justify-between items-center text-[9px] text-gray-400">
+                           <span>Taxable Value: ₹{((item.cartQuantity * item.sellingPrice) - (item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100)))).toFixed(2)}</span>
+                           <span>GST Amt: ₹{(item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100))).toFixed(2)}</span>
+                         </div>
+                       )}
+                       <div className="flex justify-between items-center">
+                         <span className="text-[10px] text-gray-500 font-medium">Subtotal</span>
+                         <span className="text-xs font-black text-gray-800">
+                           ₹{(item.cartQuantity * item.sellingPrice).toFixed(2)}
+                         </span>
+                       </div>
+                     </div>
+                   </div>
+                 ))
+               )}
+             </div>
 
             {/* Footer Totals */}
             <div className="relative p-6 bg-white shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.1)] z-20">

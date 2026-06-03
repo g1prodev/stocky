@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Trash2, Package, Calendar, Pill } from 'lucide-react';
+import { Plus, Search, Trash2, Package, Calendar, Pill, Copy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine } from '../types';
 import AddMedicineModal from '../components/AddMedicineModal';
@@ -17,7 +17,7 @@ const Inventory = () => {
   
   // Add/Edit Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [selectedMedicine, setSelectedMedicine] = useState<Medicine | null>(null);
+  const [selectedMedicine, setSelectedMedicine] = useState<Medicine | Partial<Medicine> | null>(null);
   const [isViewMode, setIsViewMode] = useState(false);
 
   // Delete Modal
@@ -106,6 +106,16 @@ const Inventory = () => {
 
   const handleAddNew = () => {
     setSelectedMedicine(null);
+    setIsViewMode(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleDuplicateClick = (medicine: Medicine, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const { id, created_at, batch_no, stock_packets, stock_loose, manufacture_date, expiry_date, ...rest } = medicine;
+    
+    setSelectedMedicine(rest as Partial<Medicine>);
+    
     setIsViewMode(false);
     setIsAddModalOpen(true);
   };
@@ -214,6 +224,13 @@ const Inventory = () => {
                   </div>
                   <div className="flex gap-1">
                      {/* Actions (visible on hover or always on mobile) */}
+                     <button 
+                        onClick={(e) => handleDuplicateClick(med, e)}
+                        className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-full transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                        title="Add New Batch (Duplicate)"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
                      <button 
                         onClick={(e) => handleDeleteClick(med.id, e)}
                         className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"

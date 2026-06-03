@@ -341,56 +341,56 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                     <table className="w-full text-sm text-left">
                       <thead className="hidden md:table-header-group bg-gray-50/80 text-gray-500 font-bold border-b border-gray-100">
                         <tr>
-                          <th className="px-5 py-4 whitespace-nowrap">Medicine</th>
-                          {bill.is_gst && <th className="px-5 py-4 whitespace-nowrap text-left">HSN</th>}
-                          <th className="px-5 py-4 text-right whitespace-nowrap">Qty</th>
-                          <th className="px-5 py-4 text-right whitespace-nowrap">Price</th>
-                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">GST Rate</th>}
-                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">GST Amt</th>}
-                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">Taxable Value</th>}
-                          <th className="px-5 py-4 text-right whitespace-nowrap">Total</th>
+                          <th className="px-3 py-1.5 md:py-2.5 whitespace-nowrap text-center">Medicine</th>
+                          {bill.is_gst && <th className="px-3 py-1.5 md:py-2.5 whitespace-nowrap text-center">HSN</th>}
+                          <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">Qty</th>
+                          <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">Price</th>
+                          {bill.is_gst && <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">GST Rate</th>}
+                          {bill.is_gst && <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">GST Amt</th>}
+                          {bill.is_gst && <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">Taxable Value</th>}
+                          <th className="px-3 py-1.5 md:py-2.5 text-center whitespace-nowrap">Total</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50 bg-white block md:table-row-group">
                         {items.map((item) => (
                           <tr key={item.id} className="block md:table-row hover:bg-brand-bg/30 transition-colors border-b border-gray-50 md:border-none last:border-0">
-                            <td className="block md:table-cell px-5 py-3 md:py-4 font-semibold text-gray-800 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-3 py-1.5 md:py-2 font-semibold text-gray-800 flex justify-between md:block items-center text-left">
                                 <span className="md:hidden text-gray-500 font-medium">Medicine:</span>
                                 {item.medicine_name}
                             </td>
                             {bill.is_gst && (
-                              <td className="block md:table-cell px-5 py-3 md:py-4 text-gray-600 flex justify-between md:block items-center">
+                              <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                   <span className="md:hidden text-gray-500 font-medium">HSN:</span>
                                   {item.hsn_code || 'N/A'}
                               </td>
                             )}
-                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 font-medium flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 font-medium flex justify-between md:block items-center">
                                 <span className="md:hidden text-gray-500 font-medium">Qty:</span>
                                 {item.quantity}
                             </td>
-                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                            <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                 <span className="md:hidden text-gray-500 font-medium">Price:</span>
                                 ₹{item.selling_price}
                             </td>
                             {bill.is_gst && (
-                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                              <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                   <span className="md:hidden text-gray-500 font-medium">GST Rate:</span>
                                   {item.gst_rate !== undefined ? `${item.gst_rate}%` : '12%'}
                               </td>
                             )}
                             {bill.is_gst && (
-                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center font-mono">
+                              <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center font-mono">
                                   <span className="md:hidden text-gray-500 font-medium">GST Amt:</span>
                                   ₹{(item.gst_amount || 0).toFixed(2)}
                               </td>
                             )}
                             {bill.is_gst && (
-                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                              <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                   <span className="md:hidden text-gray-500 font-medium">Taxable Val:</span>
                                   ₹{((item.quantity * item.selling_price) - (item.gst_amount || 0)).toFixed(2)}
                               </td>
                             )}
-                            <td className="block md:table-cell px-5 py-3 md:py-4 text-right font-bold text-gray-800 flex justify-between md:block items-center bg-gray-50/50 md:bg-transparent rounded-lg md:rounded-none m-2 md:m-0 p-3 md:p-4">
+                            <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right font-bold text-gray-800 flex justify-between md:block items-center bg-gray-50/50 md:bg-transparent rounded-lg md:rounded-none m-1.5 md:m-0 p-2 md:p-2.5">
                                <span className="md:hidden text-gray-600 font-bold">Total:</span>
                                ₹{(item.quantity * item.selling_price).toFixed(2)}
                             </td>
@@ -400,43 +400,43 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                       <tfoot className="bg-brand-bg/20 border-t border-gray-100 block md:table-footer-group">
                         {bill.is_gst && bill.total_gst ? (
                           <>
-                            <tr className="block md:table-row flex justify-between items-center px-5 py-2 md:p-0">
-                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-2 text-left md:text-right font-medium text-gray-500 text-xs">Taxable Value (Excl. Tax)</td>
-                              <td className="block md:table-cell md:px-5 md:py-2 text-right font-bold text-gray-700 text-xs">
+                            <tr className="block md:table-row flex justify-between items-center px-3 py-1 md:p-0">
+                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-3 md:py-1.5 text-left md:text-right font-medium text-gray-500 text-xs">Taxable Value (Excl. Tax)</td>
+                              <td className="block md:table-cell md:px-3 md:py-1.5 text-right font-bold text-gray-700 text-xs">
                                 ₹{(bill.total_amount - bill.total_gst).toFixed(2)}
                               </td>
                             </tr>
                             {getGstRateBreakdownFromItems().map((group) => (
                               <Fragment key={group.rate}>
-                                <tr className="block md:table-row flex justify-between items-center px-5 py-1 md:p-0">
-                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-1 text-left md:text-right font-medium text-gray-400 text-[11px]">
+                                <tr className="block md:table-row flex justify-between items-center px-3 py-0.5 md:p-0">
+                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-3 md:py-0.5 text-left md:text-right font-medium text-gray-400 text-[11px]">
                                     CGST ({(group.rate / 2).toFixed(1)}%)
                                   </td>
-                                  <td className="block md:table-cell md:px-5 md:py-1 text-right text-gray-500 text-[11px]">
+                                  <td className="block md:table-cell md:px-3 md:py-0.5 text-right text-gray-500 text-[11px]">
                                     ₹{group.cgst.toFixed(2)}
                                   </td>
                                 </tr>
-                                <tr className="block md:table-row flex justify-between items-center px-5 py-1 md:p-0">
-                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-1 text-left md:text-right font-medium text-gray-400 text-[11px]">
+                                <tr className="block md:table-row flex justify-between items-center px-3 py-0.5 md:p-0">
+                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-3 md:py-0.5 text-left md:text-right font-medium text-gray-400 text-[11px]">
                                     SGST ({(group.rate / 2).toFixed(1)}%)
                                   </td>
-                                  <td className="block md:table-cell md:px-5 md:py-1 text-right text-gray-500 text-[11px]">
+                                  <td className="block md:table-cell md:px-3 md:py-0.5 text-right text-gray-500 text-[11px]">
                                     ₹{group.sgst.toFixed(2)}
                                   </td>
                                 </tr>
                               </Fragment>
                             ))}
-                            <tr className="block md:table-row flex justify-between items-center px-5 py-2 md:p-0 border-b border-gray-100">
-                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-2 text-left md:text-right font-semibold text-gray-600 text-xs">Total GST</td>
-                              <td className="block md:table-cell md:px-5 md:py-2 text-right font-bold text-gray-700 text-xs">
+                            <tr className="block md:table-row flex justify-between items-center px-3 py-1 md:p-0 border-b border-gray-100">
+                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-3 md:py-1.5 text-left md:text-right font-semibold text-gray-600 text-xs">Total GST</td>
+                              <td className="block md:table-cell md:px-3 md:py-1.5 text-right font-bold text-gray-700 text-xs">
                                 ₹{bill.total_gst.toFixed(2)}
                               </td>
                             </tr>
                           </>
                         ) : null}
-                        <tr className="block md:table-row flex justify-between items-center px-5 py-4 md:p-0">
-                          <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-4 text-left md:text-right font-bold text-gray-600 uppercase text-xs tracking-wider">Grand Total</td>
-                          <td className="block md:table-cell md:px-5 md:py-4 text-right font-black text-brand-primary-start text-xl">
+                        <tr className="block md:table-row flex justify-between items-center px-3 py-2 md:p-0">
+                          <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-3 md:py-2.5 text-left md:text-right font-bold text-gray-600 uppercase text-xs tracking-wider">Grand Total</td>
+                          <td className="block md:table-cell md:px-3 md:py-2.5 text-right font-black text-brand-primary-start text-xl">
                             ₹{bill.total_amount.toFixed(2)}
                           </td>
                         </tr>
@@ -453,25 +453,25 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                       <table className="w-full text-xs text-left">
                         <thead className="bg-gray-100 text-gray-500 font-bold border-b border-gray-200">
                           <tr>
-                            <th className="px-4 py-2">HSN / SAC</th>
-                            <th className="px-4 py-2 text-right">Taxable Value</th>
-                            <th className="px-4 py-2 text-right">CGST Rate</th>
-                            <th className="px-4 py-2 text-right">CGST Amt</th>
-                            <th className="px-4 py-2 text-right">SGST Rate</th>
-                            <th className="px-4 py-2 text-right">SGST Amt</th>
-                            <th className="px-4 py-2 text-right">Total Tax</th>
+                            <th className="px-2.5 py-1 text-center">HSN / SAC</th>
+                            <th className="px-2.5 py-1 text-center">Taxable Value</th>
+                            <th className="px-2.5 py-1 text-center">CGST Rate</th>
+                            <th className="px-2.5 py-1 text-center">CGST Amt</th>
+                            <th className="px-2.5 py-1 text-center">SGST Rate</th>
+                            <th className="px-2.5 py-1 text-center">SGST Amt</th>
+                            <th className="px-2.5 py-1 text-center">Total Tax</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 bg-white">
                           {calculateHsnSummary().map((row, idx) => (
                             <tr key={idx} className="hover:bg-gray-50/30">
-                              <td className="px-4 py-2 font-mono font-bold text-gray-700">{row.hsn}</td>
-                              <td className="px-4 py-2 text-right">₹{row.taxableValue.toFixed(2)}</td>
-                              <td className="px-4 py-2 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
-                              <td className="px-4 py-2 text-right">₹{row.cgstAmount.toFixed(2)}</td>
-                              <td className="px-4 py-2 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
-                              <td className="px-4 py-2 text-right">₹{row.sgstAmount.toFixed(2)}</td>
-                              <td className="px-4 py-2 text-right font-semibold text-gray-800">₹{row.gstAmount.toFixed(2)}</td>
+                              <td className="px-2.5 py-1 font-mono font-bold text-gray-700">{row.hsn}</td>
+                              <td className="px-2.5 py-1 text-right">₹{row.taxableValue.toFixed(2)}</td>
+                              <td className="px-2.5 py-1 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
+                              <td className="px-2.5 py-1 text-right">₹{row.cgstAmount.toFixed(2)}</td>
+                              <td className="px-2.5 py-1 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
+                              <td className="px-2.5 py-1 text-right">₹{row.sgstAmount.toFixed(2)}</td>
+                              <td className="px-2.5 py-1 text-right font-semibold text-gray-800">₹{row.gstAmount.toFixed(2)}</td>
                             </tr>
                           ))}
                         </tbody>

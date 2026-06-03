@@ -43,21 +43,15 @@ const DashboardLayout = () => {
       if (authUser) {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('owner_name')
+          .select('owner_name, is_admin')
           .eq('id', authUser.id)
-          .single();
-
-        const { data: statusData } = await supabase
-          .from('user_status')
-          .select('is_admin')
-          .eq('user_id', authUser.id)
           .single();
 
         setUser({
           name: profile?.owner_name || authUser.user_metadata?.full_name || 'User',
           email: authUser.email || '',
           photoURL: authUser.user_metadata?.avatar_url,
-          is_admin: statusData?.is_admin || false
+          is_admin: profile?.is_admin || false
         });
       }
     };

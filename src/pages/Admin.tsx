@@ -66,9 +66,9 @@ const Admin = () => {
       if (!user) return;
       
       const { data: myStatus } = await supabase
-        .from('user_status')
+        .from('profiles')
         .select('is_admin')
-        .eq('user_id', user.id)
+        .eq('id', user.id)
         .single();
         
       if (!myStatus?.is_admin) {
@@ -78,17 +78,10 @@ const Admin = () => {
       }
       setIsAdmin(true);
 
-      // 2. Fetch all user statuses
-      const { data: statuses, error: statusError } = await supabase
-        .from('user_status')
-        .select('*');
-        
-      if (statusError) throw statusError;
-
-      // 3. Fetch all profiles
+      // 2. Fetch all profiles (now includes status and is_admin)
       const { data: profiles, error: profileError } = await supabase
         .from('profiles')
-        .select('id, owner_name, shop_name, phone, city, created_at, email');
+        .select('id, owner_name, shop_name, phone, city, created_at, email, status, is_admin');
 
       if (profileError) throw profileError;
 
@@ -104,12 +97,11 @@ const Admin = () => {
       if (paymentsError) throw paymentsError;
 
       // 4. Combine
-      const combined = statuses.map(s => {
-        const p = profiles.find(pr => pr.id === s.user_id);
-        const hasPaidCurrentMonth = currentPayments?.some(cp => cp.shop_id === s.user_id);
+      const combined = profiles.map(p => {
+        const hasPaidCurrentMonth = currentPayments?.some(cp => cp.shop_id === p.id);
         return {
-          ...s,
           ...p,
+          user_id: p.id, // keep user_id for compatibility with existing UI code
           has_paid_current_month: hasPaidCurrentMonth
         };
       });
@@ -126,9 +118,9 @@ const Admin = () => {
     setActionLoading(userId);
     try {
       const { error } = await supabase
-        .from('user_status')
+        .from('profiles')
         .update({ status: newStatus })
-        .eq('user_id', userId);
+        .eq('id', userId);
 
       if (error) throw error;
 

@@ -380,31 +380,31 @@ const SalesHistory = () => {
           fillColor: [245, 245, 245],
           textColor: [60, 60, 60],
           fontStyle: 'bold',
-          halign: 'left', // Default to right for all headers
+          halign: 'center', // Center table headers
           lineColor: [200, 200, 200],
           lineWidth: 0.1
         },
         styles: {
           fontSize: 8,
-          cellPadding: { top: 3, right: 1.5, bottom: 3, left: 1.5 },
+          cellPadding: { top: 1.5, right: 1.5, bottom: 1.5, left: 1.5 },
           textColor: [60, 60, 60],
           lineColor: [220, 220, 220],
           lineWidth: 0.1
         },
         columnStyles: bill.is_gst ? {
           0: { cellWidth: 'auto', halign: 'left' }, // Medicine Name
-          1: { cellWidth: 12, halign: 'left' }, // HSN Code (max 9999 + header)
-          2: { cellWidth: 10, halign: 'left' }, // Qty (max 999)
-          3: { cellWidth: 20, halign: 'left' }, // MRP (max 999,999.99)
-          4: { cellWidth: 16, halign: 'left' }, // GST % (max 28.0% + header)
-          5: { cellWidth: 18, halign: 'left' }, // Tax Amt (max 99,999.99 + header)
-          6: { cellWidth: 24, halign: 'left' }, // Unit Price (max 999,999.99 + header)
-          7: { cellWidth: 24, halign: 'left' } // Total (max 9,999,999.99)
+          1: { cellWidth: 12, halign: 'right' }, // HSN Code
+          2: { cellWidth: 10, halign: 'right' }, // Qty
+          3: { cellWidth: 20, halign: 'right' }, // MRP
+          4: { cellWidth: 16, halign: 'right' }, // GST %
+          5: { cellWidth: 18, halign: 'right' }, // Tax Amt
+          6: { cellWidth: 24, halign: 'right' }, // Taxable Value
+          7: { cellWidth: 24, halign: 'right' } // Total
         } : {
           0: { cellWidth: 'auto', halign: 'left' },
-          1: { cellWidth: 10, halign: 'left' }, // Qty
-          2: { cellWidth: 20, halign: 'left' }, // Price
-          3: { cellWidth: 24, halign: 'left' } // Total
+          1: { cellWidth: 10, halign: 'right' }, // Qty
+          2: { cellWidth: 20, halign: 'right' }, // Price
+          3: { cellWidth: 24, halign: 'right' } // Total
         },
         // margins
         margin: { top: 100, bottom: 50 },
@@ -569,7 +569,7 @@ const SalesHistory = () => {
           },
           styles: {
             fontSize: 7,
-            cellPadding: 2,
+            cellPadding: 1.2,
             textColor: [80, 80, 80],
             halign: 'right'
           },

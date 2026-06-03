@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   Loader2, 
@@ -12,7 +12,8 @@ import {
   Layers, 
   Box, 
   IndianRupee,
-  Package
+  Package,
+  Calendar
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { MedicineInsert, Medicine } from '../types';
@@ -20,14 +21,90 @@ import { triggerLowStockAlert } from '../lib/notificationUtils';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Select } from './ui/Select';
-import DatePicker from './ui/DatePicker';
-import { format } from 'date-fns';
+import { cn } from '../lib/utils';
+
+// Helper to format date typed by user to MM/YY (e.g. 12/28)
+const formatToMMYY = (value: string): string => {
+  const clean = value.replace(/\D/g, '');
+  if (clean.length <= 2) {
+    return clean;
+  }
+  return `${clean.slice(0, 2)}/${clean.slice(2, 6)}`;
+};
+
+// Helper to convert MM/YY or MM/YYYY to YYYY-MM-01 (mfg date)
+const parseMfgDate = (input: string): string => {
+  const clean = input.replace(/[^\d/]/g, '').trim();
+  let month = 0;
+  let year = 0;
+  const parts = clean.split('/');
+  if (parts.length === 2) {
+    month = parseInt(parts[0], 10);
+    year = parseInt(parts[1], 10);
+  } else if (clean.length === 4) {
+    month = parseInt(clean.substring(0, 2), 10);
+    year = parseInt(clean.substring(2, 4), 10);
+  } else if (clean.length === 6) {
+    month = parseInt(clean.substring(0, 2), 10);
+    year = parseInt(clean.substring(2, 6), 10);
+  }
+  
+  if (month >= 1 && month <= 12 && year > 0) {
+    if (year < 100) {
+      year = 2000 + year;
+    }
+    const formattedMonth = month.toString().padStart(2, '0');
+    return `${year}-${formattedMonth}-01`;
+  }
+  return '';
+};
+
+// Helper to convert MM/YY or MM/YYYY to YYYY-MM-last_day (expiry date)
+const parseExpiryDate = (input: string): string => {
+  const clean = input.replace(/[^\d/]/g, '').trim();
+  let month = 0;
+  let year = 0;
+  const parts = clean.split('/');
+  if (parts.length === 2) {
+    month = parseInt(parts[0], 10);
+    year = parseInt(parts[1], 10);
+  } else if (clean.length === 4) {
+    month = parseInt(clean.substring(0, 2), 10);
+    year = parseInt(clean.substring(2, 4), 10);
+  } else if (clean.length === 6) {
+    month = parseInt(clean.substring(0, 2), 10);
+    year = parseInt(clean.substring(2, 6), 10);
+  }
+  
+  if (month >= 1 && month <= 12 && year > 0) {
+    if (year < 100) {
+      year = 2000 + year;
+    }
+    const lastDay = new Date(year, month, 0).getDate();
+    const formattedMonth = month.toString().padStart(2, '0');
+    const formattedDay = lastDay.toString().padStart(2, '0');
+    return `${year}-${formattedMonth}-${formattedDay}`;
+  }
+  return '';
+};
+
+// Helper to convert database YYYY-MM-DD to display MM/YY
+const formatDateToMMYY = (dbDate: string): string => {
+  if (!dbDate) return '';
+  const parts = dbDate.split('-');
+  if (parts.length === 3) {
+    const year = parts[0].substring(2); // '2028' -> '28'
+    const month = parts[1]; // '12'
+    return `${month}/${year}`;
+  }
+  return '';
+};
 
 interface AddMedicineModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  initialData?: Medicine | null;
+  initialData?: Medicine | Partial<Medicine> | null;
   isViewMode?: boolean;
   lowStockThreshold?: number;
 }
@@ -88,20 +165,102 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
   const [formData, setFormData] = useState<MedicineFormState>(initialFormData);
 
+  // Date input text states
+  const [mfgDateText, setMfgDateText] = useState('');
+  const [expiryDateText, setExpiryDateText] = useState('');
+
+  // Dropdown keyboard navigation indices
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const [activeWholesalerIndex, setActiveWholesalerIndex] = useState(-1);
+  
+  // Ref for Name input autofocus
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
-    if (initialData) {
-      const { id, created_at, ...rest } = initialData;
-      setFormData({
-        ...initialFormData,
-        ...(rest as unknown as MedicineFormState),
-        gst_rate: rest.gst_rate !== undefined && rest.gst_rate !== null ? rest.gst_rate : 12,
-        hsn_code: rest.hsn_code || '',
-      });
-    } else {
-      setFormData(initialFormData);
+    if (isOpen) {
+      if (initialData) {
+        const { id, created_at, ...rest } = initialData;
+        setFormData({
+          ...initialFormData,
+          ...(rest as unknown as MedicineFormState),
+          gst_rate: rest.gst_rate !== undefined && rest.gst_rate !== null ? rest.gst_rate : 12,
+          hsn_code: rest.hsn_code || '',
+        });
+        setMfgDateText(formatDateToMMYY(rest.manufacture_date || ''));
+        setExpiryDateText(formatDateToMMYY(rest.expiry_date || ''));
+      } else {
+        setFormData(initialFormData);
+        setMfgDateText('');
+        setExpiryDateText('');
+      }
+      setIsEditing(!isViewMode);
     }
-    setIsEditing(!isViewMode);
   }, [initialData, isViewMode, isOpen]);
+
+  // Reset dropdown indices on results change
+  useEffect(() => {
+    setActiveSuggestionIndex(-1);
+  }, [searchResults]);
+
+  useEffect(() => {
+    setActiveWholesalerIndex(-1);
+  }, [wholesalerResults]);
+
+  // Focus Name input on open
+  useEffect(() => {
+    if (isOpen && isEditing && !initialData) {
+      setTimeout(() => {
+        nameInputRef.current?.focus();
+      }, 100);
+    }
+  }, [isOpen, isEditing, initialData]);
+
+  // Keyboard navigation for dropdowns
+  const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showDropdown || searchResults.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveSuggestionIndex(prev => 
+        prev < searchResults.length - 1 ? prev + 1 : 0
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveSuggestionIndex(prev => 
+        prev > 0 ? prev - 1 : searchResults.length - 1
+      );
+    } else if (e.key === 'Enter') {
+      if (activeSuggestionIndex >= 0 && activeSuggestionIndex < searchResults.length) {
+        e.preventDefault();
+        handleSuggestionClick(searchResults[activeSuggestionIndex]);
+      }
+    } else if (e.key === 'Escape') {
+      setShowDropdown(false);
+    }
+  };
+
+  const handleWholesalerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showWholesalerDropdown || wholesalerResults.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveWholesalerIndex(prev => 
+        prev < wholesalerResults.length - 1 ? prev + 1 : 0
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveWholesalerIndex(prev => 
+        prev > 0 ? prev - 1 : wholesalerResults.length - 1
+      );
+    } else if (e.key === 'Enter') {
+      if (activeWholesalerIndex >= 0 && activeWholesalerIndex < wholesalerResults.length) {
+        e.preventDefault();
+        handleWholesalerSuggestionClick(wholesalerResults[activeWholesalerIndex]);
+      }
+    } else if (e.key === 'Escape') {
+      setShowWholesalerDropdown(false);
+    }
+  };
 
   // Debounced search for medicine autofill
   useEffect(() => {
@@ -288,13 +447,19 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     if (!formData.company.trim()) newErrors.company = "This field is required";
     if (!formData.batch_no.trim()) newErrors.batch_no = "This field is required";
     
-    if (!formData.manufacture_date) {
+    if (mfgDateText && !parseMfgDate(mfgDateText)) {
+        newErrors.manufacture_date = "Invalid format. Use MM/YY";
+    } else if (!formData.manufacture_date) {
         newErrors.manufacture_date = "This field is required";
     } else if (formData.manufacture_date > today) {
         newErrors.manufacture_date = "Manuf. date cannot be in the future";
     }
 
-    if (!formData.expiry_date) newErrors.expiry_date = "This field is required";
+    if (expiryDateText && !parseExpiryDate(expiryDateText)) {
+        newErrors.expiry_date = "Invalid format. Use MM/YY";
+    } else if (!formData.expiry_date) {
+        newErrors.expiry_date = "This field is required";
+    }
 
     if (!formData.mrp) newErrors.mrp = "This field is required";
     if (!formData.purchase_price) newErrors.purchase_price = "This field is required";
@@ -434,6 +599,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div className="sm:col-span-1 relative">
                       <Input 
+                        ref={nameInputRef}
                         label="Name"
                         icon={Pill}
                         name="name" 
@@ -449,6 +615,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                           }
                         }}
                         onBlur={() => setShowDropdown(false)}
+                        onKeyDown={handleNameKeyDown}
                       />
                       {showDropdown && (searchResults.length > 0 || isSearching) && (
                         <div className="absolute z-50 w-full mt-1 bg-white border border-gray-100 rounded-xl shadow-xl max-h-60 overflow-y-auto overflow-x-hidden">
@@ -461,7 +628,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                               {searchResults.map((med, index) => (
                                 <li 
                                   key={med.id || index} 
-                                  className="px-4 py-3 hover:bg-brand-primary-start/5 cursor-pointer border-b border-gray-50 last:border-0 transition-colors"
+                                  className={cn(
+                                    "px-4 py-3 cursor-pointer border-b border-gray-50 last:border-0 transition-colors",
+                                    index === activeSuggestionIndex 
+                                      ? "bg-brand-primary-start/10 text-brand-primary-start" 
+                                      : "hover:bg-brand-primary-start/5 text-gray-800"
+                                  )}
                                   onMouseDown={(e) => {
                                     e.preventDefault(); // Prevent blur
                                     handleSuggestionClick(med);
@@ -519,6 +691,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                           }
                         }}
                         onBlur={() => setShowWholesalerDropdown(false)}
+                        onKeyDown={handleWholesalerKeyDown}
                       />
                       {showWholesalerDropdown && (wholesalerResults.length > 0 || isWholesalerSearching) && (
                         <div className="absolute z-50 w-full mt-1 bg-white border border-gray-100 rounded-xl shadow-xl max-h-60 overflow-y-auto overflow-x-hidden">
@@ -531,7 +704,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                               {wholesalerResults.map((ws, index) => (
                                 <li 
                                   key={index} 
-                                  className="px-4 py-3 hover:bg-brand-primary-start/5 cursor-pointer border-b border-gray-50 last:border-0 transition-colors"
+                                  className={cn(
+                                    "px-4 py-3 cursor-pointer border-b border-gray-50 last:border-0 transition-colors",
+                                    index === activeWholesalerIndex
+                                      ? "bg-brand-primary-start/10 text-brand-primary-start font-semibold"
+                                      : "hover:bg-brand-primary-start/5 text-gray-800 font-semibold"
+                                  )}
                                   onMouseDown={(e) => {
                                     e.preventDefault(); // Prevent blur
                                     handleWholesalerSuggestionClick(ws);
@@ -597,22 +775,65 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                  
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div>
-                      <DatePicker
+                      <Input 
                         label="Mfg Date"
-                        value={formData.manufacture_date ? new Date(formData.manufacture_date) : null}
-                        maxDate={new Date()}
-                        onChange={(date) => updateField('manufacture_date', format(date, 'yyyy-MM-dd'))}
+                        icon={Calendar}
+                        name="manufacture_date"
+                        placeholder="MM/YY (e.g. 06/26)"
+                        value={mfgDateText}
+                        onChange={(e) => {
+                          const formatted = formatToMMYY(e.target.value);
+                          setMfgDateText(formatted);
+                          const parsed = parseMfgDate(formatted);
+                          updateField('manufacture_date', parsed);
+                        }}
+                        onBlur={() => {
+                          if (mfgDateText) {
+                            const parsed = parseMfgDate(mfgDateText);
+                            if (parsed) {
+                              const formatted = formatDateToMMYY(parsed);
+                              setMfgDateText(formatted);
+                              updateField('manufacture_date', parsed);
+                              setErrors(prev => ({ ...prev, manufacture_date: '' }));
+                            } else {
+                              setErrors(prev => ({ ...prev, manufacture_date: 'Invalid format. Use MM/YY' }));
+                            }
+                          }
+                        }}
+                        disabled={!isEditing}
                         error={errors.manufacture_date}
-                        className="w-full"
+                        autoComplete="off"
                       />
                     </div>
                     <div>
-                      <DatePicker
+                      <Input 
                         label="Expiry Date"
-                        value={formData.expiry_date ? new Date(formData.expiry_date) : null}
-                        onChange={(date) => updateField('expiry_date', format(date, 'yyyy-MM-dd'))}
+                        icon={Calendar}
+                        name="expiry_date"
+                        placeholder="MM/YY (e.g. 12/28)"
+                        value={expiryDateText}
+                        onChange={(e) => {
+                          const formatted = formatToMMYY(e.target.value);
+                          setExpiryDateText(formatted);
+                          const parsed = parseExpiryDate(formatted);
+                          updateField('expiry_date', parsed);
+                        }}
+                        onBlur={() => {
+                          if (expiryDateText) {
+                            const parsed = parseExpiryDate(expiryDateText);
+                            if (parsed) {
+                              const formatted = formatDateToMMYY(parsed);
+                              setExpiryDateText(formatted);
+                              updateField('expiry_date', parsed);
+                              setErrors(prev => ({ ...prev, expiry_date: '' }));
+                            } else {
+                              setErrors(prev => ({ ...prev, expiry_date: 'Invalid format. Use MM/YY' }));
+                            }
+                          }
+                        }}
+                        disabled={!isEditing}
                         error={errors.expiry_date}
-                        className="w-full"
+                        autoComplete="off"
                       />
                     </div>
                   </div>
