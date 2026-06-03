@@ -94,6 +94,7 @@ const SignUp = () => {
             if (data.user) {
                 const { error: profileError } = await supabase.from('profiles').upsert({
                     id: data.user.id,
+                    email: formData.email,
                     shop_name: formData.shopName,
                     owner_name: formData.ownerName,
                     phone: formData.phone,

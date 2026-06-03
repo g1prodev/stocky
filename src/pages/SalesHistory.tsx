@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Eye, Download, Trash2, Filter } from 'lucide-react';
+import { Search, Eye, Download, Trash2, Filter, Share2 } from 'lucide-react';
 import { format } from 'date-fns';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -137,7 +137,7 @@ const SalesHistory = () => {
   };
 
   // --- NEW PROFESSIONAL PDF GENERATOR ---
-  const handleDownload = async (bill: Bill) => {
+  const handlePdfAction = async (bill: Bill, action: 'download' | 'share' = 'download') => {
     try {
       // 1. Fetch Items
       const { data: items, error } = await supabase
@@ -318,7 +318,47 @@ const SalesHistory = () => {
       doc.setTextColor(40, 40, 40);
       doc.text(`Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, finalY + 10, { align: 'right' });
 
-      doc.save(`Invoice_${bill.id.slice(0, 8)}.pdf`);
+      if (action === 'share') {
+        const pdfBlob = doc.output('blob');
+        const file = new File([pdfBlob], `Invoice_${bill.invoice_number || bill.id.slice(0, 8)}.pdf`, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: `Invoice ${bill.invoice_number || bill.id.slice(0, 8)}`,
+              text: 'Here is your bill from ' + (shopDetails?.shop_name || 'our shop'),
+            });
+          } catch (shareErr) {
+            console.error('Share failed:', shareErr);
+          }
+        } else {
+          // Fallback: WhatsApp Text + Download
+          const shopName = shopDetails?.shop_name || 'Our Shop';
+          const invNo = bill.invoice_number || bill.id.slice(0, 8);
+          const dateStr = format(new Date(bill.created_at), 'dd MMM yyyy');
+          
+          let textMsg = `🧾 *INVOICE - ${shopName}*\n`;
+          textMsg += `Invoice No: ${invNo}\n`;
+          textMsg += `Date: ${dateStr}\n`;
+          textMsg += `Customer: ${bill.customer_name}\n\n`;
+          textMsg += `*Items:*\n`;
+          
+          items?.forEach(item => {
+            textMsg += `- ${item.medicine_name} x ${item.quantity} (₹${item.selling_price})\n`;
+          });
+          
+          textMsg += `\n*Total Amount: ₹${bill.total_amount.toFixed(2)}*\n\n`;
+          textMsg += `Thank you for your visit!`;
+          
+          const encodedMsg = encodeURIComponent(textMsg);
+          window.open(`https://wa.me/?text=${encodedMsg}`, '_blank');
+          
+          // Still download the PDF as a backup
+          doc.save(`Invoice_${invNo}.pdf`);
+        }
+      } else {
+        doc.save(`Invoice_${bill.invoice_number || bill.id.slice(0, 8)}.pdf`);
+      }
     } catch (error) {
       console.error('Error generating PDF:', error);
     }
@@ -447,11 +487,20 @@ const SalesHistory = () => {
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleDownload(bill)}
+                          onClick={() => handlePdfAction(bill, 'download')}
                           className="h-8 w-8 text-gray-400 hover:text-blue-600 hover:bg-blue-50"
                           title="Download Invoice"
                         >
                           <Download className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handlePdfAction(bill, 'share')}
+                          className="h-8 w-8 text-gray-400 hover:text-green-600 hover:bg-green-50"
+                          title="Share Invoice"
+                        >
+                          <Share2 className="h-4 w-4" />
                         </Button>
                         <Button
                           variant="ghost"

@@ -374,7 +374,7 @@ const Billing = () => {
                         <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Batch</th>
                         <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Expiry</th>
                         <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">Stock</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">MRP</th>
+                        <th className="px-6 py-4 text-left text-xs font-bold text-brand-primary-start uppercase tracking-wider">MRP / PP</th>
                         <th className="px-6 py-4 text-right">Action</th>
                       </tr>
                     </thead>
@@ -411,8 +411,11 @@ const Billing = () => {
                               <span>{med.stock_packets} Box + {med.stock_loose} Loose</span>
                             </td>
                             <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-sm font-semibold text-gray-900 flex justify-between md:block items-center">
-                              <span className="md:hidden font-semibold text-gray-500">MRP:</span>
-                              ₹{med.mrp}
+                              <span className="md:hidden font-semibold text-gray-500">MRP / PP:</span>
+                              <div>
+                                <div>₹{med.mrp}</div>
+                                <div className="text-xs text-emerald-600 mt-0.5">PP: ₹{med.purchase_price}</div>
+                              </div>
                             </td>
                             <td className="block md:table-cell px-4 py-3 md:px-6 md:py-4 text-right flex justify-between md:block items-center">
                               <span className="md:hidden font-semibold text-gray-500">Action:</span>
@@ -498,7 +501,10 @@ const Billing = () => {
                          />
                        </div>
                        <div className="relative">
-                         <label className="text-[9px] uppercase font-bold text-gray-400 mb-1 block pl-1">Rate (₹)</label>
+                         <div className="flex justify-between items-baseline mb-1">
+                           <label className="text-[9px] uppercase font-bold text-gray-400 block pl-1 mb-0">Rate (₹)</label>
+                           <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">PP: ₹{item.purchase_price}</span>
+                         </div>
                          <input 
                            type="number" 
                            step="0.01"

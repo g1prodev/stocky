@@ -61,6 +61,7 @@ export interface Bill {
 
 export interface Profile {
   id: string;
+  email?: string;
   shop_name: string;
   owner_name: string;
   phone: string;
@@ -100,3 +101,17 @@ export interface CustomerReturn {
     financial_status: 'pending' | 'approved' | 'rejected';
     created_at: string;
 }
+
+export interface SubscriptionPayment {
+  id: string;
+  shop_id: string;
+  billing_month: number;
+  billing_year: number;
+  amount: number;
+  payment_mode: string;
+  reference_id?: string;
+  notes?: string;
+  recorded_by: string;
+  created_at: string;
+}
+
