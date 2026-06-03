@@ -16,6 +16,9 @@ const SalesHistory = () => {
   const [filteredBills, setFilteredBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterType, setFilterType] = useState<'all' | 'gst' | 'regular'>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [shopDetails, setShopDetails] = useState<Profile | null>(null);
@@ -30,20 +33,39 @@ const SalesHistory = () => {
   }, []);
 
   useEffect(() => {
-    if (!searchTerm) {
-      setFilteredBills(bills);
-    } else {
+    let filtered = bills;
+
+    if (searchTerm) {
       const lowerQuery = searchTerm.toLowerCase();
-      const filtered = bills.filter(
+      filtered = filtered.filter(
         (bill) =>
           bill.customer_name?.toLowerCase().includes(lowerQuery) ||
           bill.customer_phone?.includes(searchTerm) ||
           bill.invoice_number?.toLowerCase().includes(lowerQuery) ||
           bill.id.toLowerCase().includes(lowerQuery)
       );
-      setFilteredBills(filtered);
     }
-  }, [searchTerm, bills]);
+
+    if (filterType === 'gst') {
+      filtered = filtered.filter((bill) => bill.is_gst);
+    } else if (filterType === 'regular') {
+      filtered = filtered.filter((bill) => !bill.is_gst);
+    }
+
+    if (dateFrom) {
+      const fromDate = new Date(dateFrom);
+      fromDate.setHours(0, 0, 0, 0);
+      filtered = filtered.filter((bill) => new Date(bill.created_at) >= fromDate);
+    }
+
+    if (dateTo) {
+      const toDate = new Date(dateTo);
+      toDate.setHours(23, 59, 59, 999);
+      filtered = filtered.filter((bill) => new Date(bill.created_at) <= toDate);
+    }
+
+    setFilteredBills(filtered);
+  }, [searchTerm, filterType, dateFrom, dateTo, bills]);
 
   const fetchShopDetails = async () => {
     try {
@@ -139,6 +161,18 @@ const SalesHistory = () => {
   // --- NEW PROFESSIONAL PDF GENERATOR ---
   const handlePdfAction = async (bill: Bill, action: 'download' | 'share' = 'download') => {
     try {
+      // 0. Fetch fresh profile data to prevent stale state issues
+      let currentShopDetails = shopDetails;
+      const { data: authData } = await supabase.auth.getUser();
+      if (authData?.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authData.user.id)
+          .single();
+        if (profile) currentShopDetails = profile;
+      }
+
       // 1. Fetch Items
       const { data: items, error } = await supabase
         .from('bill_items')
@@ -152,40 +186,74 @@ const SalesHistory = () => {
       const pageHeight = doc.internal.pageSize.getHeight();
 
       // --- 1. DEFINE THE TEMPLATE DRAWING FUNCTION ---
-      // This function draws the Header, Customer Info, and Footer on ANY given page.
       const drawPageTemplate = (doc: jsPDF) => {
         // --- 1. HEADER BACKGROUND ---
         doc.setFillColor(249, 250, 251);
         doc.rect(0, 0, pageWidth, 40, 'F');
 
         // --- 2. SHOP DETAILS (Left) ---
-        doc.setFontSize(22);
+        doc.setFontSize(20);
         doc.setTextColor(40, 40, 40);
         doc.setFont('helvetica', 'bold');
-        doc.text(shopDetails?.shop_name || 'Stocky Pharmacy', 15, 20);
+        const finalShopName = currentShopDetails?.shop_name || 'Stocky Pharmacy';
+        doc.text(finalShopName, 15, 18);
 
-        doc.setFontSize(10);
+        doc.setFontSize(9);
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(100, 100, 100);
 
-        let yPos = 26;
-        if (shopDetails?.city) {
-          doc.text(`${shopDetails.city}, ${shopDetails.state || ''}`, 15, yPos);
-          yPos += 5;
+        let yPos = 23;
+        const address1 = currentShopDetails?.address || (currentShopDetails ? '' : '123 Health Ave, Chemist Bazaar');
+        if (address1) {
+          doc.text(address1, 15, yPos);
+          yPos += 4;
         }
-        if (shopDetails?.phone) {
-          doc.text(`Phone: ${shopDetails.phone}`, 15, yPos);
-          yPos += 5;
+
+        const address2 = currentShopDetails?.address_line_2 || '';
+        if (address2) {
+          doc.text(address2, 15, yPos);
+          yPos += 4;
         }
-        if (shopDetails?.dl_number) {
-          doc.text(`DL No: ${shopDetails.dl_number}`, 15, yPos);
+
+        const locStr = [
+          currentShopDetails?.city || (currentShopDetails ? '' : 'Mumbai'),
+          currentShopDetails?.state || (currentShopDetails ? '' : 'Maharashtra'),
+          (currentShopDetails?.pincode || !currentShopDetails) ? `PIN-${currentShopDetails?.pincode || '400001'}` : ''
+        ].filter(Boolean).join(', ');
+        
+        if (locStr) {
+          doc.text(locStr, 15, yPos);
+          yPos += 4;
+        }
+
+        const phoneVal = currentShopDetails?.phone || (currentShopDetails ? '' : '+91 98765 43210');
+        if (phoneVal) {
+          doc.text(`Phone: ${phoneVal}`, 15, yPos);
+          yPos += 4;
+        }
+
+        const dlVal = currentShopDetails?.dl_number || bill.seller_dl_number;
+        if (dlVal) {
+          doc.text(`DL No: ${dlVal}`, 15, yPos);
+          yPos += 4;
+        }
+        
+        const gstinVal = currentShopDetails?.gstin || bill.seller_gstin;
+        if (bill.is_gst && gstinVal) {
+          doc.setTextColor(40, 40, 40);
+          doc.setFont('helvetica', 'bold');
+          doc.text(`GSTIN: ${gstinVal}`, 15, yPos);
+          doc.setTextColor(100, 100, 100);
+          doc.setFont('helvetica', 'normal');
+          yPos += 4;
         }
 
         // --- 3. INVOICE LABEL (Right) ---
-        doc.setFontSize(24);
-        doc.setTextColor(200, 200, 200);
+        doc.setFontSize(22);
+        doc.setTextColor(180, 180, 180);
         doc.setFont('helvetica', 'bold');
-        doc.text('INVOICE', pageWidth - 15, 20, { align: 'right' });
+        const title = bill.is_gst ? 'TAX INVOICE' : 'RETAIL INVOICE';
+        doc.text(title, pageWidth - 15, 20, { align: 'right' });
 
         doc.setFontSize(10);
         doc.setTextColor(80, 80, 80);
@@ -202,38 +270,62 @@ const SalesHistory = () => {
         // Box for Customer
         doc.setFillColor(255, 255, 255);
         doc.setDrawColor(230, 230, 230);
-        doc.roundedRect(15, startY, 90, 35, 2, 2, 'S');
+        doc.roundedRect(15, startY, 95, 38, 2, 2, 'S');
 
-        doc.setFontSize(9);
+        doc.setFontSize(8);
         doc.setTextColor(150, 150, 150);
-        doc.text('BILL TO', 20, startY + 8);
+        doc.text('BILL TO', 20, startY + 6);
 
-        doc.setFontSize(12);
+        doc.setFontSize(11);
         doc.setTextColor(40, 40, 40);
         doc.setFont('helvetica', 'bold');
-        doc.text(bill.customer_name, 20, startY + 16);
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(80, 80, 80);
-        if (bill.customer_phone) doc.text(`Phone: ${bill.customer_phone}`, 20, startY + 24);
-        if (bill.doctor_name) doc.text(`Dr. Ref: ${bill.doctor_name}`, 20, startY + 30);
-
-        // --- 7. PAYMENT INFO (Right) ---
-        doc.roundedRect(115, startY, pageWidth - 130, 35, 2, 2, 'S');
+        doc.text(bill.customer_name, 20, startY + 12);
 
         doc.setFontSize(9);
-        doc.setTextColor(150, 150, 150);
-        doc.text('PAYMENT INFO', 120, startY + 8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(80, 80, 80);
+        
+        let custYOffset = startY + 17;
+        if (bill.customer_phone) {
+          doc.text(`Phone: ${bill.customer_phone}`, 20, custYOffset);
+          custYOffset += 4.5;
+        }
 
-        doc.setFontSize(10);
+        if (bill.customer_address) {
+          const addressLines = doc.splitTextToSize(`Address: ${bill.customer_address}`, 85);
+          doc.text(addressLines[0] || '', 20, custYOffset);
+          custYOffset += 4.5;
+          if (addressLines[1] && custYOffset <= startY + 34) {
+            doc.text(addressLines[1], 20, custYOffset);
+            custYOffset += 4.5;
+          }
+        }
+
+        if (bill.is_gst && bill.customer_gstin && custYOffset <= startY + 34) {
+          doc.setFont('helvetica', 'bold');
+          doc.text(`GSTIN: ${bill.customer_gstin}`, 20, custYOffset);
+          doc.setFont('helvetica', 'normal');
+          custYOffset += 4.5;
+        }
+
+        if (bill.doctor_name && custYOffset <= startY + 34) {
+          doc.text(`Dr. Ref: ${bill.doctor_name}`, 20, custYOffset);
+        }
+
+        // --- 7. PAYMENT INFO (Right) ---
+        doc.roundedRect(115, startY, pageWidth - 130, 38, 2, 2, 'S');
+
+        doc.setFontSize(8);
+        doc.setTextColor(150, 150, 150);
+        doc.text('PAYMENT INFO', 120, startY + 6);
+
+        doc.setFontSize(9);
         doc.setTextColor(60, 60, 60);
-        doc.text(`Status: Paid`, 120, startY + 16);
-        doc.text(`Mode: ${bill.payment_mode || 'Cash'}`, 120, startY + 22);
-        doc.text(`Time: ${format(new Date(bill.created_at), 'hh:mm a')}`, 120, startY + 28);
+        doc.text(`Status: Paid`, 120, startY + 14);
+        doc.text(`Mode: ${bill.payment_mode || 'Cash'}`, 120, startY + 20);
+        doc.text(`Time: ${format(new Date(bill.created_at), 'hh:mm a')}`, 120, startY + 26);
 
         // --- 8. SIGNATURE SECTION (Bottom) ---
-        // We put this at the absolute bottom of the page area
         const signatureY = pageHeight - 40;
 
         doc.setDrawColor(100, 100, 100);
@@ -253,70 +345,240 @@ const SalesHistory = () => {
       };
 
       // --- 2. PREPARE TABLE DATA ---
-      const tableColumn = ["Item", "Qty", "Price", "Total"];
-      const tableRows = items?.map(item => [
-        item.medicine_name,
-        item.quantity,
-        `Rs. ${item.selling_price.toFixed(2)}`,
-        `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
-      ]);
+      const tableColumn = bill.is_gst 
+        ? ["Item Name", "HSN", "Qty", "Price", "GST Rate", "GST Amt", "Taxable Value", "Total"]
+        : ["Item Name", "Qty", "Price", "Total"];
+
+      const tableRows = items?.map(item => {
+        if (bill.is_gst) {
+          return [
+            item.medicine_name,
+            item.hsn_code || 'N/A',
+            item.quantity,
+            `Rs. ${item.selling_price.toFixed(2)}`,
+            item.gst_rate !== undefined ? `${item.gst_rate}%` : '12%',
+            `Rs. ${(item.gst_amount || 0).toFixed(2)}`,
+            `Rs. ${((item.quantity * item.selling_price) - (item.gst_amount || 0)).toFixed(2)}`,
+            `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
+          ];
+        } else {
+          return [
+            item.medicine_name,
+            item.quantity,
+            `Rs. ${item.selling_price.toFixed(2)}`,
+            `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
+          ];
+        }
+      });
 
       // --- 3. GENERATE TABLE WITH HOOKS ---
       autoTable(doc, {
         head: [tableColumn],
         body: tableRows,
-        theme: 'plain',
+        theme: 'grid',
         headStyles: {
           fillColor: [245, 245, 245],
           textColor: [60, 60, 60],
           fontStyle: 'bold',
-          halign: 'left'
+          halign: 'left', // Default to right for all headers
+          lineColor: [200, 200, 200],
+          lineWidth: 0.1
         },
         styles: {
-          fontSize: 10,
-          cellPadding: 4,
-          textColor: [60, 60, 60]
+          fontSize: 8,
+          cellPadding: { top: 3, right: 1.5, bottom: 3, left: 1.5 },
+          textColor: [60, 60, 60],
+          lineColor: [220, 220, 220],
+          lineWidth: 0.1
         },
-        columnStyles: {
-          0: { cellWidth: 'auto' },
-          1: { cellWidth: 20, halign: 'center' },
-          2: { cellWidth: 30, halign: 'right' },
-          3: { cellWidth: 30, halign: 'right' }
+        columnStyles: bill.is_gst ? {
+          0: { cellWidth: 'auto', halign: 'left' }, // Medicine Name
+          1: { cellWidth: 12, halign: 'left' }, // HSN Code (max 9999 + header)
+          2: { cellWidth: 10, halign: 'left' }, // Qty (max 999)
+          3: { cellWidth: 20, halign: 'left' }, // MRP (max 999,999.99)
+          4: { cellWidth: 16, halign: 'left' }, // GST % (max 28.0% + header)
+          5: { cellWidth: 18, halign: 'left' }, // Tax Amt (max 99,999.99 + header)
+          6: { cellWidth: 24, halign: 'left' }, // Unit Price (max 999,999.99 + header)
+          7: { cellWidth: 24, halign: 'left' } // Total (max 9,999,999.99)
+        } : {
+          0: { cellWidth: 'auto', halign: 'left' },
+          1: { cellWidth: 10, halign: 'left' }, // Qty
+          2: { cellWidth: 20, halign: 'left' }, // Price
+          3: { cellWidth: 24, halign: 'left' } // Total
         },
-        // --- CRITICAL MARGIN SETTINGS ---
-        // top: 95 -> Leaves space for Header + Bill To box on EVERY page
-        // bottom: 50 -> Leaves space for Signature + Thank You on EVERY page
-        margin: { top: 95, bottom: 50 },
+        // margins
+        margin: { top: 100, bottom: 50 },
 
-        // --- THE MAGIC HOOK ---
         didDrawPage: () => {
-          // This runs for EVERY page automatically (Page 1, 2, 3...)
-          // We redraw the entire template background on each page.
           drawPageTemplate(doc);
         },
       });
 
       // --- 4. DRAW GRAND TOTAL (After Table) ---
-      // We need to check where the table ended to place the "Total"
-      // If the table ended very close to the bottom margin, we add a page.
       let finalY = (doc as any).lastAutoTable.finalY + 10;
+      
+      // Calculate rate breakdown for totals section
+      const getGstRateBreakdown = () => {
+        const groups: {
+          [rate: number]: {
+            taxable: number;
+            gst: number;
+            cgst: number;
+            sgst: number;
+          }
+        } = {};
 
-      // If finalY is too close to the footer area (pageHeight - 50), add a new page
-      if (finalY > pageHeight - 60) {
+        items?.forEach(item => {
+          const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
+          const tax = item.gst_amount || 0;
+          const total = item.quantity * item.selling_price;
+          const taxable = total - tax;
+
+          if (!groups[rate]) {
+            groups[rate] = { taxable: 0, gst: 0, cgst: 0, sgst: 0 };
+          }
+          groups[rate].taxable += taxable;
+          groups[rate].gst += tax;
+          groups[rate].cgst += tax / 2;
+          groups[rate].sgst += tax / 2;
+        });
+
+        return Object.entries(groups).map(([rateStr, data]) => ({
+          rate: Number(rateStr),
+          ...data
+        })).sort((a, b) => a.rate - b.rate);
+      };
+
+      const breakdown = bill.is_gst ? getGstRateBreakdown() : [];
+      const spaceNeeded = bill.is_gst && bill.total_gst ? (30 + breakdown.length * 10) : 20;
+
+      if (finalY > pageHeight - 40 - spaceNeeded) {
         doc.addPage();
-        drawPageTemplate(doc); // Draw template on the new final page
-        finalY = 105; // Reset Y position (below the header margin)
+        drawPageTemplate(doc);
+        finalY = 110;
       }
 
       // Divider Line
       doc.setDrawColor(220, 220, 220);
       doc.line(15, finalY, pageWidth - 15, finalY);
 
+      let textY = finalY + 8;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(80, 80, 80);
+
+      if (bill.is_gst && bill.total_gst) {
+        const taxableVal = bill.total_amount - bill.total_gst;
+        doc.text(`Taxable Value: Rs. ${taxableVal.toFixed(2)}`, pageWidth - 15, textY, { align: 'right' });
+        textY += 5;
+
+        breakdown.forEach(group => {
+          doc.text(`CGST (${(group.rate / 2).toFixed(1)}%): Rs. ${group.cgst.toFixed(2)}`, pageWidth - 15, textY, { align: 'right' });
+          textY += 5;
+          doc.text(`SGST (${(group.rate / 2).toFixed(1)}%): Rs. ${group.sgst.toFixed(2)}`, pageWidth - 15, textY, { align: 'right' });
+          textY += 5;
+        });
+
+        doc.text(`Total GST: Rs. ${bill.total_gst.toFixed(2)}`, pageWidth - 15, textY, { align: 'right' });
+        textY += 7;
+        
+        doc.setDrawColor(240, 240, 240);
+        doc.line(pageWidth - 80, textY - 2, pageWidth - 15, textY - 2);
+      }
+
       // Grand Total Text
       doc.setFontSize(14);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(40, 40, 40);
-      doc.text(`Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, finalY + 10, { align: 'right' });
+      doc.text(`Grand Total: Rs. ${bill.total_amount.toFixed(2)}`, pageWidth - 15, textY + 5, { align: 'right' });
+      textY += 10;
+
+      // --- GST Tax Summary Table in PDF ---
+      if (bill.is_gst && items && items.length > 0) {
+        let summaryY = textY + 10;
+        
+        if (summaryY > pageHeight - 55) {
+          doc.addPage();
+          drawPageTemplate(doc);
+          summaryY = 110;
+        }
+
+        // Title for HSN Summary
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(80, 80, 80);
+        doc.text('GST Tax Summary (HSN/SAC Breakdowns)', 15, summaryY - 3);
+
+        const hsnColumns = ["HSN / SAC", "Taxable Value", "CGST Rate", "CGST Amt", "SGST Rate", "SGST Amt", "Total Tax"];
+        
+        const hsnSummaryMap: {
+          [hsn: string]: {
+            taxableValue: number;
+            gstRate: number;
+            gstAmount: number;
+            cgstAmount: number;
+            sgstAmount: number;
+          }
+        } = {};
+
+        items.forEach(item => {
+          const hsn = item.hsn_code || 'N/A';
+          const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
+          const tax = item.gst_amount || 0;
+          const total = item.quantity * item.selling_price;
+          const taxable = total - tax;
+
+          if (!hsnSummaryMap[hsn]) {
+            hsnSummaryMap[hsn] = {
+              taxableValue: 0,
+              gstRate: rate,
+              gstAmount: 0,
+              cgstAmount: 0,
+              sgstAmount: 0
+            };
+          }
+          hsnSummaryMap[hsn].taxableValue += taxable;
+          hsnSummaryMap[hsn].gstAmount += tax;
+          hsnSummaryMap[hsn].cgstAmount += tax / 2;
+          hsnSummaryMap[hsn].sgstAmount += tax / 2;
+        });
+
+        const hsnRows = Object.entries(hsnSummaryMap).map(([hsn, data]) => {
+          return [
+            hsn,
+            `Rs. ${data.taxableValue.toFixed(2)}`,
+            `${(data.gstRate / 2).toFixed(1)}%`,
+            `Rs. ${data.cgstAmount.toFixed(2)}`,
+            `${(data.gstRate / 2).toFixed(1)}%`,
+            `Rs. ${data.sgstAmount.toFixed(2)}`,
+            `Rs. ${data.gstAmount.toFixed(2)}`
+          ];
+        });
+
+        autoTable(doc, {
+          startY: summaryY,
+          head: [hsnColumns],
+          body: hsnRows,
+          theme: 'plain',
+          headStyles: {
+            fillColor: [245, 245, 245],
+            textColor: [80, 80, 80],
+            fontStyle: 'bold',
+            halign: 'center',
+            fontSize: 7
+          },
+          styles: {
+            fontSize: 7,
+            cellPadding: 2,
+            textColor: [80, 80, 80],
+            halign: 'right'
+          },
+          columnStyles: {
+            0: { halign: 'left', fontStyle: 'bold' }
+          },
+          margin: { left: 15, right: 15 }
+        });
+      }
 
       if (action === 'share') {
         const pdfBlob = doc.output('blob');
@@ -388,25 +650,50 @@ const SalesHistory = () => {
       />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-800">Transaction History</h1>
           <p className="text-gray-500 mt-1">View and manage your sales records</p>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="flex-1 sm:w-64">
+        <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
+          <div className="flex-1 min-w-[200px]">
             <Input
               icon={Search}
               placeholder="Search by customer..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-white"
+              className="bg-white h-10"
             />
           </div>
-          <Button variant="outline" size="icon" className="shrink-0 bg-white">
-            <Filter className="h-4 w-4 text-gray-600" />
-          </Button>
+          
+          <select 
+            className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-brand-primary-start h-10"
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value as any)}
+          >
+            <option value="all">All Bills</option>
+            <option value="gst">GST Only</option>
+            <option value="regular">Regular Only</option>
+          </select>
+
+          <div className="flex items-center gap-2">
+            <input 
+              type="date"
+              className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-brand-primary-start h-10"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              title="From Date"
+            />
+            <span className="text-gray-400 text-sm">to</span>
+            <input 
+              type="date"
+              className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-brand-primary-start h-10"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              title="To Date"
+            />
+          </div>
         </div>
       </div>
 

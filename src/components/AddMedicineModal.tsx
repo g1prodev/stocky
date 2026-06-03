@@ -57,12 +57,14 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [showWholesalerDropdown, setShowWholesalerDropdown] = useState(false);
 
   // Define a form state type that allows empty strings for numeric fields
-  type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'stock_packets' | 'stock_loose' | 'mrp' | 'purchase_price'> & {
+  type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'stock_packets' | 'stock_loose' | 'mrp' | 'purchase_price' | 'gst_rate'> & {
     units_per_packet: number | '';
     stock_packets: number | '';
     stock_loose: number | '';
     mrp: number | '';
     purchase_price: number | '';
+    gst_rate: number | '';
+    hsn_code: string;
   };
 
   const initialFormData: MedicineFormState = {
@@ -79,7 +81,9 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     purchase_price: '',
     location: '',
     purchased_from: '',
-    company: ''
+    company: '',
+    hsn_code: '',
+    gst_rate: 12
   };
 
   const [formData, setFormData] = useState<MedicineFormState>(initialFormData);
@@ -87,7 +91,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   useEffect(() => {
     if (initialData) {
       const { id, created_at, ...rest } = initialData;
-      setFormData(rest as unknown as MedicineFormState);
+      setFormData({
+        ...initialFormData,
+        ...(rest as unknown as MedicineFormState),
+        gst_rate: rest.gst_rate !== undefined && rest.gst_rate !== null ? rest.gst_rate : 12,
+        hsn_code: rest.hsn_code || '',
+      });
     } else {
       setFormData(initialFormData);
     }
@@ -199,6 +208,8 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
           company: medicine.company || '',
           units_per_packet: medicine.units_per_packet || '',
           quantity_type: medicine.quantity_type || 'Strip',
+          hsn_code: medicine.hsn_code || '',
+          gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 12,
       }));
       setIsSelectedFromCatalog(true);
       setSearchResults([]);
@@ -216,7 +227,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
          setIsSelectedFromCatalog(false);
      }
   
-     if (['units_per_packet', 'stock_packets', 'stock_loose', 'mrp', 'purchase_price'].includes(name)) {
+     if (['units_per_packet', 'stock_packets', 'stock_loose', 'mrp', 'purchase_price', 'gst_rate'].includes(name)) {
         if (value === '') {
           setFormData(prev => ({ ...prev, [name]: '' }));
         } else {
@@ -308,6 +319,8 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         stock_loose: formData.stock_loose === '' ? 0 : formData.stock_loose,
         mrp: formData.mrp === '' ? 0 : formData.mrp,
         purchase_price: formData.purchase_price === '' ? 0 : formData.purchase_price,
+        gst_rate: formData.gst_rate === '' ? 12 : formData.gst_rate,
+        hsn_code: formData.hsn_code || null,
         user_id: user.id
       };
 
@@ -331,7 +344,9 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               composition: formData.composition,
               manufacturer: formData.company,
               units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
-              category: formData.quantity_type
+              category: formData.quantity_type,
+              hsn_code: formData.hsn_code || null,
+              gst_rate: formData.gst_rate === '' ? 12 : formData.gst_rate
           };
           
           await supabase
@@ -666,9 +681,8 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                       </div>
                       
                       <div className="h-px bg-gray-200"></div>
-
-                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                         <div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <div>
                           <Input
                             label="MRP"
                             type="number"
@@ -682,7 +696,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             error={errors.mrp}
                           />
                         </div>
-                         <div>
+                        <div>
                           <Input
                             label="Purchase Price"
                             type="number"
@@ -694,6 +708,39 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             onChange={handleChange}
                             disabled={!isEditing}
                             error={errors.purchase_price}
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="h-px bg-gray-200"></div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <div>
+                          <Input
+                            label="HSN Code"
+                            placeholder="e.g. 3004"
+                            icon={Barcode}
+                            name="hsn_code"
+                            autoComplete="off"
+                            value={formData.hsn_code || ''}
+                            onChange={handleChange}
+                            disabled={!isEditing}
+                          />
+                        </div>
+                        <div>
+                          <Select
+                            label="GST Rate (%)"
+                            icon={Layers}
+                            options={[
+                              { value: '0', label: '0% (Exempt)' },
+                              { value: '5', label: '5%' },
+                              { value: '12', label: '12%' },
+                              { value: '18', label: '18%' },
+                              { value: '28', label: '28%' }
+                            ]}
+                            value={formData.gst_rate?.toString() || '12'}
+                            onChange={(val) => updateField('gst_rate', parseInt(val) || 0)}
+                            disabled={!isEditing}
                           />
                         </div>
                       </div>

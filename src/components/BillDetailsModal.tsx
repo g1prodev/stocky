@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { X, Calendar, User, Phone, Stethoscope, FileText } from 'lucide-react';
+import { useEffect, useState, Fragment } from 'react';
+import { X, Calendar, User, Phone, Stethoscope, FileText, Store } from 'lucide-react';
 import { format } from 'date-fns';
 import { supabase } from '../lib/supabase';
-import { type Bill, type BillItem } from '../types';
+import { type Bill, type BillItem, type Profile } from '../types';
 
 interface BillDetailsModalProps {
   isOpen: boolean;
@@ -13,6 +13,7 @@ interface BillDetailsModalProps {
 const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) => {
   const [bill, setBill] = useState<Bill | null>(null);
   const [items, setItems] = useState<BillItem[]>([]);
+  const [shopDetails, setShopDetails] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -30,6 +31,16 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
 
         if (billError) throw billError;
         setBill(billData);
+
+        // Fetch shop details
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', billData.user_id)
+          .single();
+        if (profileData) {
+          setShopDetails(profileData);
+        }
 
         // Fetch bill items
         const { data: itemsData, error: itemsError } = await supabase
@@ -49,35 +60,173 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
     fetchBillDetails();
   }, [billId, isOpen]);
 
+  const calculateHsnSummary = () => {
+    const summary: {
+      [hsn: string]: {
+        taxableValue: number;
+        gstRate: number;
+        gstAmount: number;
+        cgstAmount: number;
+        sgstAmount: number;
+      }
+    } = {};
+
+    items.forEach(item => {
+      const hsn = item.hsn_code || 'N/A';
+      const rate = item.gst_rate || 12;
+      const total = item.quantity * item.selling_price;
+      const tax = item.gst_amount || 0;
+      const base = total - tax;
+
+      if (!summary[hsn]) {
+        summary[hsn] = {
+          taxableValue: 0,
+          gstRate: rate,
+          gstAmount: 0,
+          cgstAmount: 0,
+          sgstAmount: 0
+        };
+      }
+
+      summary[hsn].taxableValue += base;
+      summary[hsn].gstAmount += tax;
+      summary[hsn].cgstAmount += tax / 2;
+      summary[hsn].sgstAmount += tax / 2;
+    });
+
+    return Object.entries(summary).map(([hsn, data]) => ({
+      hsn,
+      ...data
+    }));
+  };
+
+  const getGstRateBreakdownFromItems = () => {
+    const groups: {
+      [rate: number]: {
+        taxable: number;
+        gst: number;
+        cgst: number;
+        sgst: number;
+      }
+    } = {};
+
+    items.forEach(item => {
+      const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
+      const tax = item.gst_amount || 0;
+      const total = item.quantity * item.selling_price;
+      const taxable = total - tax;
+
+      if (!groups[rate]) {
+        groups[rate] = { taxable: 0, gst: 0, cgst: 0, sgst: 0 };
+      }
+      groups[rate].taxable += taxable;
+      groups[rate].gst += tax;
+      groups[rate].cgst += tax / 2;
+      groups[rate].sgst += tax / 2;
+    });
+
+    return Object.entries(groups).map(([rateStr, data]) => ({
+      rate: Number(rateStr),
+      ...data
+    })).sort((a, b) => a.rate - b.rate);
+  };
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-primary-start/10 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-soft w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] border border-white/50">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          .print-area, .print-area * {
+            visibility: visible;
+          }
+          .print-area {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            border: none !important;
+            box-shadow: none !important;
+            max-height: none !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
+      <div className="bg-white rounded-3xl shadow-soft w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] border border-white/50 print-area">
         {/* Header */}
-        <div className="flex items-start justify-between px-4 py-4 md:px-6 md:py-6 border-b border-gray-100 bg-white gap-4">
+        <div className="flex items-start justify-between px-4 py-4 md:px-6 md:py-6 border-b border-gray-100 bg-white gap-4 no-print">
           <div className="flex items-start gap-3 md:gap-4">
             <div className="bg-brand-primary-start/10 p-2 md:p-3 rounded-2xl shrink-0 mt-1">
               <FileText className="h-5 w-5 md:h-6 md:w-6 text-brand-primary-start" />
             </div>
             <div>
-              <h2 className="text-lg md:text-xl font-bold text-gray-800 leading-tight">Bill Details</h2>
+              <h2 className="text-lg md:text-xl font-bold text-gray-800 leading-tight">
+                {bill?.is_gst ? 'Tax Invoice' : 'Retail Invoice'}
+              </h2>
               <div className="flex flex-wrap gap-2 items-center mt-1">
                  {bill && <p className="text-xs md:text-sm text-gray-500 font-medium font-mono">#{bill.invoice_number || bill.id.slice(0, 8)}</p>}
-                 {bill?.seller_dl_number && (
-                   <span className="text-[10px] font-bold text-brand-primary-start bg-brand-primary-start/5 px-2 py-0.5 rounded-full border border-brand-primary-start/10">
-                     DL: {bill.seller_dl_number}
-                   </span>
-                 )}
+                  {(shopDetails?.dl_number || bill?.seller_dl_number) && (
+                    <span className="text-[10px] font-bold text-brand-primary-start bg-brand-primary-start/5 px-2 py-0.5 rounded-full border border-brand-primary-start/10">
+                      DL: {shopDetails?.dl_number || bill?.seller_dl_number}
+                    </span>
+                  )}
+                  {bill?.is_gst && (shopDetails?.gstin || bill?.seller_gstin) && (
+                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                      GSTIN: {shopDetails?.gstin || bill?.seller_gstin}
+                    </span>
+                  )}
               </div>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 md:p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors shrink-0 -mr-2 md:mr-0"
-          >
-            <X className="h-5 w-5 md:h-6 md:w-6" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => window.print()}
+              className="px-3 py-1.5 bg-brand-primary-start text-white text-xs font-bold rounded-xl shadow-md hover:bg-brand-primary-start/90 transition-all flex items-center gap-1.5"
+            >
+              Print Bill
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1 md:p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors -mr-2 md:mr-0"
+            >
+              <X className="h-5 w-5 md:h-6 md:w-6" />
+            </button>
+          </div>
+        </div>
+
+        {/* Printable Header (Visible only when printing) */}
+        <div className="hidden print:block px-6 py-6 border-b border-gray-100 bg-white">
+          <div className="flex justify-between items-start">
+            <div>
+              <h2 className="text-2xl font-extrabold text-brand-primary-start">{shopDetails?.shop_name || 'Stocky Pharmacy'}</h2>
+              <p className="text-xs text-gray-500 mt-1">{shopDetails?.address || (shopDetails ? '' : '123 Health Ave, Chemist Bazaar')}</p>
+              {shopDetails?.address_line_2 && <p className="text-xs text-gray-500">{shopDetails.address_line_2}</p>}
+              <p className="text-xs text-gray-500">
+                {[
+                  shopDetails?.city || (shopDetails ? '' : 'Mumbai'),
+                  shopDetails?.state || (shopDetails ? '' : 'Maharashtra'),
+                  (shopDetails?.pincode || !shopDetails) ? `PIN-${shopDetails?.pincode || '400001'}` : ''
+                ].filter(Boolean).join(', ')}
+              </p>
+              <p className="text-xs text-gray-500">Phone: {shopDetails?.phone || (shopDetails ? '' : '+91 98765 43210')}</p>
+            </div>
+            <div className="text-right">
+              <h2 className="text-xl font-bold text-gray-800">
+                {bill?.is_gst ? 'TAX INVOICE' : 'RETAIL INVOICE'}
+              </h2>
+              <div className="mt-2 text-xs text-gray-500 space-y-0.5">
+                <p className="font-mono font-bold">Invoice #: {bill?.invoice_number || bill?.id.slice(0, 8)}</p>
+                <p>Date: {bill && format(new Date(bill.created_at), 'dd-MMM-yyyy')}</p>
+                {(shopDetails?.dl_number || bill?.seller_dl_number) && <p>DL No: {shopDetails?.dl_number || bill?.seller_dl_number}</p>}
+                {bill?.is_gst && (shopDetails?.gstin || bill?.seller_gstin) && <p className="font-bold">GSTIN: {shopDetails?.gstin || bill?.seller_gstin}</p>}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
@@ -88,24 +237,65 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
           ) : bill ? (
             <div className="space-y-8">
               {/* Meta Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 bg-brand-bg/30 p-5 rounded-2xl border border-brand-primary-start/5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-brand-bg/30 p-5 rounded-2xl border border-brand-primary-start/5">
+                {/* Shop Details */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-brand-primary-start font-medium">
+                    <Store className="h-4 w-4" />
+                    <span className="text-xs uppercase tracking-wider">Shop Details (Seller)</span>
+                  </div>
+                  <div className="pl-6 space-y-1">
+                    <p className="font-bold text-gray-800 text-lg">{shopDetails?.shop_name || 'Stocky Pharmacy'}</p>
+                    <p className="text-xs text-gray-600 font-medium">
+                      Address: {shopDetails?.address || (shopDetails ? '' : '123 Health Ave, Chemist Bazaar')}
+                    </p>
+                    {shopDetails?.address_line_2 && (
+                      <p className="text-xs text-gray-600 font-medium">{shopDetails.address_line_2}</p>
+                    )}
+                    <p className="text-xs text-gray-500 font-medium">
+                      {[
+                        shopDetails?.city || (shopDetails ? '' : 'Mumbai'),
+                        shopDetails?.state || (shopDetails ? '' : 'Maharashtra'),
+                        (shopDetails?.pincode || !shopDetails) ? `PIN-${shopDetails?.pincode || '400001'}` : ''
+                      ].filter(Boolean).join(', ')}
+                    </p>
+                    <p className="text-xs text-gray-500 font-medium">
+                      Phone: {shopDetails?.phone || '+91 98765 43210'}
+                    </p>
+                    {bill.seller_dl_number && (
+                      <p className="text-xs text-brand-primary-start font-bold">DL No: {bill.seller_dl_number}</p>
+                    )}
+                    {bill.is_gst && bill.seller_gstin && (
+                      <p className="text-xs text-emerald-600 font-bold">GSTIN: {bill.seller_gstin}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Customer Details */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-brand-primary-start font-medium">
                     <User className="h-4 w-4" />
-                    <span className="text-xs uppercase tracking-wider">Customer</span>
+                    <span className="text-xs uppercase tracking-wider">Customer Details (Recipient)</span>
                   </div>
-                  <div className="pl-6">
+                  <div className="pl-6 space-y-1">
                     <p className="font-bold text-gray-800 text-lg">{bill.customer_name}</p>
                     {bill.customer_phone && (
-                      <div className="flex items-center gap-2 mt-1 text-sm text-gray-500 font-medium">
+                      <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
                         <Phone className="h-3 w-3" />
                         <span>{bill.customer_phone}</span>
                       </div>
                     )}
+                    {bill.customer_address && (
+                      <p className="text-xs text-gray-600 font-medium">Address: {bill.customer_address}</p>
+                    )}
+                    {bill.is_gst && bill.customer_gstin && (
+                      <p className="text-xs text-emerald-600 font-bold">GSTIN: {bill.customer_gstin}</p>
+                    )}
                   </div>
                 </div>
                 
-                <div className="space-y-3">
+                {/* Date & Time */}
+                <div className="space-y-3 pt-4 border-t border-brand-primary-start/10">
                   <div className="flex items-center gap-2 text-brand-primary-start font-medium">
                     <Calendar className="h-4 w-4" />
                     <span className="text-xs uppercase tracking-wider">Date & Time</span>
@@ -120,20 +310,28 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                   </div>
                 </div>
 
-                {bill.doctor_name && (
-                  <div className="col-span-1 md:col-span-2 space-y-2 pt-4 border-t border-brand-primary-start/10 mt-2">
-                    <div className="flex items-center gap-2 text-brand-primary-start font-medium">
-                      <Stethoscope className="h-4 w-4" />
-                      <span className="text-xs uppercase tracking-wider">Ref. Doctor</span>
-                    </div>
-                    <p className="font-bold text-gray-800 pl-6">{bill.doctor_name}</p>
+                {/* Reference Details */}
+                <div className="space-y-3 pt-4 border-t border-brand-primary-start/10">
+                  <div className="flex items-center gap-2 text-brand-primary-start font-medium">
+                    <Stethoscope className="h-4 w-4" />
+                    <span className="text-xs uppercase tracking-wider">Invoice Info</span>
                   </div>
-                )}
+                  <div className="pl-6 space-y-1">
+                    <p className="text-xs text-gray-600 font-bold">
+                      Payment Mode: <span className="text-gray-800">{bill.payment_mode || 'Cash'}</span>
+                    </p>
+                    {bill.doctor_name && (
+                      <p className="text-xs text-gray-600 font-bold">
+                        Ref. Doctor: <span className="text-gray-800">{bill.doctor_name}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Items Table */}
               <div>
-                <h3 className="text-sm font-bold text-gray-400 mb-4 uppercase tracking-wider flex items-center gap-2">
+                <h3 className="text-sm font-bold text-gray-400 mb-4 uppercase tracking-wider flex items-center gap-2 no-print">
                   <span className="h-px bg-gray-200 flex-1"></span>
                   Items Purchased
                   <span className="h-px bg-gray-200 flex-1"></span>
@@ -144,8 +342,12 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                       <thead className="hidden md:table-header-group bg-gray-50/80 text-gray-500 font-bold border-b border-gray-100">
                         <tr>
                           <th className="px-5 py-4 whitespace-nowrap">Medicine</th>
+                          {bill.is_gst && <th className="px-5 py-4 whitespace-nowrap text-left">HSN</th>}
                           <th className="px-5 py-4 text-right whitespace-nowrap">Qty</th>
                           <th className="px-5 py-4 text-right whitespace-nowrap">Price</th>
+                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">GST Rate</th>}
+                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">GST Amt</th>}
+                          {bill.is_gst && <th className="px-5 py-4 text-right whitespace-nowrap">Taxable Value</th>}
                           <th className="px-5 py-4 text-right whitespace-nowrap">Total</th>
                         </tr>
                       </thead>
@@ -156,6 +358,12 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                                 <span className="md:hidden text-gray-500 font-medium">Medicine:</span>
                                 {item.medicine_name}
                             </td>
+                            {bill.is_gst && (
+                              <td className="block md:table-cell px-5 py-3 md:py-4 text-gray-600 flex justify-between md:block items-center">
+                                  <span className="md:hidden text-gray-500 font-medium">HSN:</span>
+                                  {item.hsn_code || 'N/A'}
+                              </td>
+                            )}
                             <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 font-medium flex justify-between md:block items-center">
                                 <span className="md:hidden text-gray-500 font-medium">Qty:</span>
                                 {item.quantity}
@@ -164,16 +372,70 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                                 <span className="md:hidden text-gray-500 font-medium">Price:</span>
                                 ₹{item.selling_price}
                             </td>
+                            {bill.is_gst && (
+                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                                  <span className="md:hidden text-gray-500 font-medium">GST Rate:</span>
+                                  {item.gst_rate !== undefined ? `${item.gst_rate}%` : '12%'}
+                              </td>
+                            )}
+                            {bill.is_gst && (
+                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center font-mono">
+                                  <span className="md:hidden text-gray-500 font-medium">GST Amt:</span>
+                                  ₹{(item.gst_amount || 0).toFixed(2)}
+                              </td>
+                            )}
+                            {bill.is_gst && (
+                              <td className="block md:table-cell px-5 py-3 md:py-4 text-right text-gray-600 flex justify-between md:block items-center">
+                                  <span className="md:hidden text-gray-500 font-medium">Taxable Val:</span>
+                                  ₹{((item.quantity * item.selling_price) - (item.gst_amount || 0)).toFixed(2)}
+                              </td>
+                            )}
                             <td className="block md:table-cell px-5 py-3 md:py-4 text-right font-bold text-gray-800 flex justify-between md:block items-center bg-gray-50/50 md:bg-transparent rounded-lg md:rounded-none m-2 md:m-0 p-3 md:p-4">
-                               <span className="md:hidden text-gray-600 font-bold">Item Total:</span>
-                              ₹{(item.quantity * item.selling_price).toFixed(2)}
+                               <span className="md:hidden text-gray-600 font-bold">Total:</span>
+                               ₹{(item.quantity * item.selling_price).toFixed(2)}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot className="bg-brand-bg/20 border-t border-gray-100 block md:table-footer-group">
+                        {bill.is_gst && bill.total_gst ? (
+                          <>
+                            <tr className="block md:table-row flex justify-between items-center px-5 py-2 md:p-0">
+                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-2 text-left md:text-right font-medium text-gray-500 text-xs">Taxable Value (Excl. Tax)</td>
+                              <td className="block md:table-cell md:px-5 md:py-2 text-right font-bold text-gray-700 text-xs">
+                                ₹{(bill.total_amount - bill.total_gst).toFixed(2)}
+                              </td>
+                            </tr>
+                            {getGstRateBreakdownFromItems().map((group) => (
+                              <Fragment key={group.rate}>
+                                <tr className="block md:table-row flex justify-between items-center px-5 py-1 md:p-0">
+                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-1 text-left md:text-right font-medium text-gray-400 text-[11px]">
+                                    CGST ({(group.rate / 2).toFixed(1)}%)
+                                  </td>
+                                  <td className="block md:table-cell md:px-5 md:py-1 text-right text-gray-500 text-[11px]">
+                                    ₹{group.cgst.toFixed(2)}
+                                  </td>
+                                </tr>
+                                <tr className="block md:table-row flex justify-between items-center px-5 py-1 md:p-0">
+                                  <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-1 text-left md:text-right font-medium text-gray-400 text-[11px]">
+                                    SGST ({(group.rate / 2).toFixed(1)}%)
+                                  </td>
+                                  <td className="block md:table-cell md:px-5 md:py-1 text-right text-gray-500 text-[11px]">
+                                    ₹{group.sgst.toFixed(2)}
+                                  </td>
+                                </tr>
+                              </Fragment>
+                            ))}
+                            <tr className="block md:table-row flex justify-between items-center px-5 py-2 md:p-0 border-b border-gray-100">
+                              <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-2 text-left md:text-right font-semibold text-gray-600 text-xs">Total GST</td>
+                              <td className="block md:table-cell md:px-5 md:py-2 text-right font-bold text-gray-700 text-xs">
+                                ₹{bill.total_gst.toFixed(2)}
+                              </td>
+                            </tr>
+                          </>
+                        ) : null}
                         <tr className="block md:table-row flex justify-between items-center px-5 py-4 md:p-0">
-                          <td colSpan={3} className="block md:table-cell md:px-5 md:py-4 text-left md:text-right font-bold text-gray-600 uppercase text-xs tracking-wider">Grand Total</td>
+                          <td colSpan={bill.is_gst ? 7 : 3} className="block md:table-cell md:px-5 md:py-4 text-left md:text-right font-bold text-gray-600 uppercase text-xs tracking-wider">Grand Total</td>
                           <td className="block md:table-cell md:px-5 md:py-4 text-right font-black text-brand-primary-start text-xl">
                             ₹{bill.total_amount.toFixed(2)}
                           </td>
@@ -182,6 +444,41 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                     </table>
                   </div>
                 </div>
+
+                {/* GST Tax Summary Table */}
+                {bill.is_gst && items.length > 0 && (
+                  <div className="mt-6">
+                    <h4 className="text-xs font-bold text-gray-400 mb-2 uppercase tracking-wider">GST Tax Summary</h4>
+                    <div className="border border-gray-100 rounded-xl overflow-hidden bg-gray-50/50">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-gray-100 text-gray-500 font-bold border-b border-gray-200">
+                          <tr>
+                            <th className="px-4 py-2">HSN / SAC</th>
+                            <th className="px-4 py-2 text-right">Taxable Value</th>
+                            <th className="px-4 py-2 text-right">CGST Rate</th>
+                            <th className="px-4 py-2 text-right">CGST Amt</th>
+                            <th className="px-4 py-2 text-right">SGST Rate</th>
+                            <th className="px-4 py-2 text-right">SGST Amt</th>
+                            <th className="px-4 py-2 text-right">Total Tax</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 bg-white">
+                          {calculateHsnSummary().map((row, idx) => (
+                            <tr key={idx} className="hover:bg-gray-50/30">
+                              <td className="px-4 py-2 font-mono font-bold text-gray-700">{row.hsn}</td>
+                              <td className="px-4 py-2 text-right">₹{row.taxableValue.toFixed(2)}</td>
+                              <td className="px-4 py-2 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
+                              <td className="px-4 py-2 text-right">₹{row.cgstAmount.toFixed(2)}</td>
+                              <td className="px-4 py-2 text-right">{(row.gstRate / 2).toFixed(1)}%</td>
+                              <td className="px-4 py-2 text-right">₹{row.sgstAmount.toFixed(2)}</td>
+                              <td className="px-4 py-2 text-right font-semibold text-gray-800">₹{row.gstAmount.toFixed(2)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ) : (

@@ -17,6 +17,8 @@ export interface Medicine {
   investment_status?: 'pending' | 'approved' | 'rejected';
   total_quantity_added?: number;
   created_at?: string;
+  hsn_code?: string;
+  gst_rate?: number;
 }
 
 export interface AggregatedStockItem {
@@ -31,6 +33,7 @@ export interface MedicineInsert extends Omit<Medicine, 'id' | 'created_at'> { }
 export interface CartItem extends Medicine {
   cartQuantity: number;
   sellingPrice: number;
+  gst_amount?: number;
 }
 
 export interface BillItem {
@@ -42,6 +45,9 @@ export interface BillItem {
   selling_price: number;
   purchase_price?: number; // Snapshot
   created_at?: string;
+  hsn_code?: string;
+  gst_rate?: number;
+  gst_amount?: number;
 }
 
 export interface Bill {
@@ -57,6 +63,11 @@ export interface Bill {
   invoice_number?: string;
   seller_dl_number?: string;
   bill_items?: BillItem[];
+  total_gst?: number;
+  seller_gstin?: string;
+  is_gst?: boolean;
+  customer_address?: string;
+  customer_gstin?: string;
 }
 
 export interface Profile {
@@ -66,6 +77,7 @@ export interface Profile {
   owner_name: string;
   phone: string;
   address: string;
+  address_line_2?: string;
   city: string;
   state: string;
   pincode: string;

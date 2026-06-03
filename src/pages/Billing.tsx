@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { format } from 'date-fns';
-import { Search, Trash2, ShoppingCart, Save, Plus, Loader2, User, Phone, Stethoscope, CreditCard, AlertCircle, Receipt } from 'lucide-react';
+import { Search, Trash2, ShoppingCart, Save, Plus, Loader2, User, Phone, Stethoscope, CreditCard, AlertCircle, Receipt, MapPin, Barcode } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine, CartItem } from '../types';
 import { cn } from '../lib/utils';
@@ -20,6 +20,10 @@ const Billing = () => {
   const [doctorName, setDoctorName] = useState('');
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [sellerDLNumber, setSellerDLNumber] = useState<string | null>(null);
+  const [sellerGstin, setSellerGstin] = useState<string | null>(null);
+  const [isGstEnabled, setIsGstEnabled] = useState(true);
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [customerGstin, setCustomerGstin] = useState('');
   const [errors, setErrors] = useState<{customerName?: string, phone?: string}>({});
 
   // Search & Inventory
@@ -53,6 +57,8 @@ const Billing = () => {
         if (parsed.phone) setPhone(parsed.phone);
         if (parsed.doctorName) setDoctorName(parsed.doctorName);
         if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
+        if (parsed.customerAddress) setCustomerAddress(parsed.customerAddress);
+        if (parsed.customerGstin) setCustomerGstin(parsed.customerGstin);
         if (parsed.cart) setCart(parsed.cart);
       } catch (e) {
         console.error('Failed to parse draft bill', e);
@@ -62,12 +68,14 @@ const Billing = () => {
 
   useEffect(() => {
     // Only save if there's actually some data
-    if (customerName || phone || doctorName || cart.length > 0) {
+    if (customerName || phone || doctorName || customerAddress || customerGstin || cart.length > 0) {
       const draftBill = {
         customerName,
         phone,
         doctorName,
         paymentMode,
+        customerAddress,
+        customerGstin,
         cart,
       };
       localStorage.setItem('stocky_draft_bill', JSON.stringify(draftBill));
@@ -75,7 +83,7 @@ const Billing = () => {
        // if completely empty, might as well clear it so we don't save empty state
        localStorage.removeItem('stocky_draft_bill');
     }
-  }, [customerName, phone, doctorName, paymentMode, cart]);
+  }, [customerName, phone, doctorName, paymentMode, customerAddress, customerGstin, cart]);
 
   // --- Search Logic ---
   useEffect(() => {
@@ -90,19 +98,20 @@ const Billing = () => {
     return () => clearTimeout(delayDebounceFn);
   }, [searchTerm]);
 
-  // Fetch Seller Profile (DL Number)
+  // Fetch Seller Profile (DL Number & GSTIN)
   useEffect(() => {
     const fetchProfile = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data } = await supabase
           .from('profiles')
-          .select('dl_number, low_stock_threshold')
+          .select('dl_number, low_stock_threshold, gstin')
           .eq('id', user.id)
           .single();
         if (data) {
           if (data.dl_number) setSellerDLNumber(data.dl_number);
           if (data.low_stock_threshold) setLowStockThreshold(data.low_stock_threshold);
+          if (data.gstin) setSellerGstin(data.gstin);
         }
       }
     };
@@ -152,7 +161,13 @@ const Billing = () => {
           : item
       ));
     } else {
-      setCart([...cart, { ...medicine, cartQuantity: 1, sellingPrice: medicine.mrp }]); 
+      setCart([...cart, { 
+        ...medicine, 
+        cartQuantity: 1, 
+        sellingPrice: medicine.mrp,
+        gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 12,
+        hsn_code: medicine.hsn_code || ''
+      }]); 
     }
     setSearchTerm(''); // Clear search
     setSearchResults([]); 
@@ -175,6 +190,64 @@ const Billing = () => {
 
   const calculateTotal = () => {
     return cart.reduce((total, item) => total + (item.sellingPrice * item.cartQuantity), 0);
+  };
+
+  const calculateGstDetails = () => {
+    if (!isGstEnabled) {
+      return {
+        totalGst: 0,
+        cgst: 0,
+        sgst: 0,
+        taxableAmount: grandTotal
+      };
+    }
+    
+    let totalGst = 0;
+    cart.forEach(item => {
+      const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
+      const itemTotal = item.sellingPrice * item.cartQuantity;
+      // Inclusive GST formula: GST = Total - Total / (1 + Rate/100)
+      const gst = itemTotal - (itemTotal / (1 + rate / 100));
+      totalGst += gst;
+    });
+    
+    return {
+      totalGst: totalGst,
+      cgst: totalGst / 2,
+      sgst: totalGst / 2,
+      taxableAmount: grandTotal - totalGst
+    };
+  };
+
+  const getGstRateBreakdown = () => {
+    const groups: {
+      [rate: number]: {
+        taxable: number;
+        gst: number;
+        cgst: number;
+        sgst: number;
+      }
+    } = {};
+
+    cart.forEach(item => {
+      const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
+      const itemTotal = item.sellingPrice * item.cartQuantity;
+      const gst = itemTotal - (itemTotal / (1 + rate / 100));
+      const taxable = itemTotal - gst;
+
+      if (!groups[rate]) {
+        groups[rate] = { taxable: 0, gst: 0, cgst: 0, sgst: 0 };
+      }
+      groups[rate].taxable += taxable;
+      groups[rate].gst += gst;
+      groups[rate].cgst += gst / 2;
+      groups[rate].sgst += gst / 2;
+    });
+
+    return Object.entries(groups).map(([rateStr, data]) => ({
+      rate: Number(rateStr),
+      ...data
+    })).sort((a, b) => a.rate - b.rate);
   };
 
   // --- Submit Bill ---
@@ -222,6 +295,19 @@ const Billing = () => {
       const invoiceNumber = `INV-${dateStr}-${timeStr}-${seqStr}`;
 
       const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * item.cartQuantity), 0);
+      const gstDetails = calculateGstDetails();
+      
+      const mappedItems = cart.map(item => {
+        const rate = isGstEnabled ? (item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12) : 0;
+        const itemTotal = item.sellingPrice * item.cartQuantity;
+        const amount = isGstEnabled ? (itemTotal - (itemTotal / (1 + rate / 100))) : 0;
+        return {
+          ...item,
+          gst_rate: rate,
+          gst_amount: amount,
+          hsn_code: item.hsn_code || null
+        };
+      });
 
       const { error } = await supabase.rpc('create_bill_transaction', {
         p_customer_name: customerName,
@@ -230,9 +316,14 @@ const Billing = () => {
         p_total_amount: calculateTotal(),
         p_total_profit: totalProfit,
         p_payment_mode: paymentMode,
-        p_items: cart,
+        p_items: mappedItems,
         p_invoice_number: invoiceNumber,
-        p_seller_dl_number: sellerDLNumber
+        p_seller_dl_number: sellerDLNumber,
+        p_total_gst: gstDetails.totalGst,
+        p_seller_gstin: sellerGstin,
+        p_is_gst: isGstEnabled,
+        p_customer_address: customerAddress || null,
+        p_customer_gstin: customerGstin || null
       });
 
       if (error) throw error;
@@ -263,6 +354,8 @@ const Billing = () => {
       setCustomerName('');
       setPhone('');
       setDoctorName('');
+      setCustomerAddress('');
+      setCustomerGstin('');
       setErrors({});
       localStorage.removeItem('stocky_draft_bill');
       
@@ -293,6 +386,40 @@ const Billing = () => {
       <div className="lg:col-span-2 flex flex-col gap-6 h-full">
         {/* Customer & Search Card */}
         <Card className="p-6 space-y-6">
+           {/* Billing Mode Selection Toggle */}
+           <div className="flex justify-between items-center pb-4 border-b border-gray-100">
+             <div className="space-y-0.5">
+               <h3 className="text-md font-bold text-gray-800">Billing Mode</h3>
+               <p className="text-xs text-gray-400">Choose between GST and Non-GST invoice</p>
+             </div>
+             <div className="flex bg-gray-100 p-1 rounded-xl gap-1">
+               <button
+                 type="button"
+                 onClick={() => setIsGstEnabled(true)}
+                 className={cn(
+                   "px-4 py-2 text-xs font-bold rounded-lg transition-all",
+                   isGstEnabled 
+                     ? "bg-white text-brand-primary-start shadow-sm" 
+                     : "text-gray-500 hover:text-gray-700"
+                 )}
+               >
+                 GST Invoice
+               </button>
+               <button
+                 type="button"
+                 onClick={() => setIsGstEnabled(false)}
+                 className={cn(
+                   "px-4 py-2 text-xs font-bold rounded-lg transition-all",
+                   !isGstEnabled 
+                     ? "bg-white text-brand-primary-start shadow-sm" 
+                     : "text-gray-500 hover:text-gray-700"
+                 )}
+               >
+                 Regular Bill (Non-GST)
+               </button>
+             </div>
+           </div>
+
            {/* Customer Info Section */}
           <div className="space-y-4">
                <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
@@ -344,6 +471,24 @@ const Billing = () => {
                         onChange={setPaymentMode}
                     />
                    </div>
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                   <Input 
+                      icon={MapPin}
+                      placeholder="Customer Address (Optional)" 
+                      value={customerAddress}
+                      onChange={(e) => setCustomerAddress(e.target.value)}
+                    />
+                   {isGstEnabled ? (
+                     <Input 
+                        icon={Barcode}
+                        placeholder="Customer GSTIN (Optional)" 
+                        value={customerGstin}
+                        onChange={(e) => setCustomerGstin(e.target.value)}
+                      />
+                   ) : (
+                     <div></div>
+                   )}
                </div>
           </div>
 
@@ -478,7 +623,9 @@ const Billing = () => {
                          </div>
                          <div>
                            <h4 className="font-bold text-gray-900 text-sm line-clamp-1">{item.name}</h4>
-                           <p className="text-[10px] text-gray-500 uppercase tracking-wide">Batch: {item.batch_no}</p>
+                           <p className="text-[10px] text-gray-500 uppercase tracking-wide">
+                             Batch: {item.batch_no} {isGstEnabled && `| GST: ${item.gst_rate || 12}%`}
+                           </p>
                          </div>
                        </div>
                        <button 
@@ -515,11 +662,19 @@ const Billing = () => {
                        </div>
                     </div>
                     
-                    <div className="mt-3 flex justify-between items-center px-1 border-t border-dashed border-gray-100 pt-2">
-                      <span className="text-xs text-gray-500">Subtotal</span>
-                      <span className="text-sm font-black text-gray-800">
-                        ₹{(item.cartQuantity * item.sellingPrice).toFixed(2)}
-                      </span>
+                    <div className="mt-3 flex flex-col gap-1 px-1 border-t border-dashed border-gray-100 pt-2">
+                      {isGstEnabled && (
+                        <div className="flex justify-between items-center text-[10px] text-gray-400">
+                          <span>Taxable Value: ₹{((item.cartQuantity * item.sellingPrice) - (item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100)))).toFixed(2)}</span>
+                          <span>GST Amt: ₹{(item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100))).toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-gray-500 font-medium">Subtotal</span>
+                        <span className="text-sm font-black text-gray-800">
+                          ₹{(item.cartQuantity * item.sellingPrice).toFixed(2)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 ))
@@ -539,12 +694,36 @@ const Billing = () => {
                    <span className="text-gray-500 font-medium">Items</span>
                    <span className="font-bold text-gray-800">{cart.length}</span>
                  </div>
+                 {isGstEnabled ? (
+                   <>
+                     <div className="flex justify-between items-center text-sm">
+                       <span className="text-gray-500 font-medium">Taxable Value (Excl. Tax)</span>
+                       <span className="font-bold text-gray-800">₹{calculateGstDetails().taxableAmount.toFixed(2)}</span>
+                     </div>
+                      {getGstRateBreakdown().map((group) => (
+                        <Fragment key={group.rate}>
+                          <div className="flex justify-between items-center text-xs text-gray-400">
+                            <span>CGST ({(group.rate / 2).toFixed(1)}%)</span>
+                            <span>₹{group.cgst.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-xs text-gray-400">
+                            <span>SGST ({(group.rate / 2).toFixed(1)}%)</span>
+                            <span>₹{group.sgst.toFixed(2)}</span>
+                          </div>
+                        </Fragment>
+                      ))}
+                     <div className="flex justify-between items-center text-sm">
+                       <span className="text-gray-500 font-medium">Total GST</span>
+                       <span className="font-bold text-gray-800">₹{calculateGstDetails().totalGst.toFixed(2)}</span>
+                     </div>
+                   </>
+                 ) : null}
                  <div className="flex justify-between items-center text-sm">
-                   <span className="text-gray-500 font-medium">Subtotal</span>
+                   <span className="text-gray-500 font-medium">Subtotal (Incl. Tax)</span>
                    <span className="font-bold text-gray-800">₹{grandTotal.toFixed(2)}</span>
                  </div>
                  <div className="flex justify-between items-center pt-4 border-t-2 border-dashed border-gray-100">
-                   <span className="text-lg font-bold text-gray-800">Total</span>
+                   <span className="text-lg font-bold text-gray-800">Total Payable</span>
                    <span className="text-3xl font-black text-brand-primary-start">
                      ₹{grandTotal.toFixed(2)}
                    </span>

@@ -17,6 +17,10 @@ const Settings = () => {
     phone: '',
     city: '',
     state: '',
+    address: '',
+    address_line_2: '',
+    pincode: '',
+    gstin: '',
     expiry_threshold_days: 60,
     low_stock_threshold: 10,
     bill_footer_message: '', // Added default
@@ -60,6 +64,10 @@ const Settings = () => {
           phone: data.phone || '',
           city: data.city || '',
           state: data.state || '',
+          address: data.address || '',
+          address_line_2: data.address_line_2 || '',
+          pincode: data.pincode || '',
+          gstin: data.gstin || '',
           dl_number: data.dl_number || '',
           expiry_threshold_days: data.expiry_threshold_days || 60,
           low_stock_threshold: data.low_stock_threshold || 10,
@@ -118,6 +126,10 @@ const Settings = () => {
           phone: formData.phone,
           city: formData.city,
           state: formData.state,
+          address: formData.address,
+          address_line_2: formData.address_line_2,
+          pincode: formData.pincode,
+          gstin: formData.gstin,
           dl_number: formData.dl_number,
           expiry_threshold_days: formData.expiry_threshold_days,
           low_stock_threshold: formData.low_stock_threshold,
@@ -236,6 +248,20 @@ const Settings = () => {
                 />
                 <p className="text-xs text-gray-400 ml-1 font-medium">This will be displayed on your invoices.</p>
               </div>
+
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">GSTIN</label>
+                <input
+                  type="text"
+                  name="gstin"
+                  autoComplete="off"
+                  value={formData.gstin || ''}
+                  onChange={handleChange}
+                  className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all"
+                  placeholder="e.g. 27AAAAA1111A1Z1"
+                />
+                <p className="text-xs text-gray-400 ml-1 font-medium">Your 15-digit Goods and Services Tax Identification Number.</p>
+              </div>
             </div>
           </div>
 
@@ -252,6 +278,32 @@ const Settings = () => {
             </div>
 
             <div className="grid md:grid-cols-2 gap-6">
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Address Line 1</label>
+                <input
+                  type="text"
+                  name="address"
+                  autoComplete="off"
+                  value={formData.address || ''}
+                  onChange={handleChange}
+                  className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all"
+                  placeholder="e.g. 123 Main Street, Sector 4"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Address Line 2 (Optional)</label>
+                <input
+                  type="text"
+                  name="address_line_2"
+                  autoComplete="off"
+                  value={formData.address_line_2 || ''}
+                  onChange={handleChange}
+                  className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all"
+                  placeholder="e.g. Near City Hospital"
+                />
+              </div>
+
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-gray-600 ml-1">City</label>
                 <input
@@ -278,6 +330,19 @@ const Settings = () => {
                   placeholder="e.g. Maharashtra"
                 />
                 {errors.state && <p className="text-xs text-red-500 ml-1 font-medium">{errors.state}</p>}
+              </div>
+
+              <div className="md:col-span-2 space-y-2">
+                <label className="text-sm font-semibold text-gray-600 ml-1">Pincode</label>
+                <input
+                  type="text"
+                  name="pincode"
+                  autoComplete="off"
+                  value={formData.pincode || ''}
+                  onChange={handleChange}
+                  className="w-full px-5 py-3 bg-[#FFF5F0] border-none rounded-2xl text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-[#FFD180] focus:outline-none transition-all"
+                  placeholder="e.g. 400001"
+                />
               </div>
             </div>
           </div>

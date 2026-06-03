@@ -254,6 +254,11 @@ const Inventory = () => {
                       {med.expiry_date}
                     </span>
                   </div>
+
+                  <div className="flex items-center justify-between text-xs text-gray-400 px-1 pt-1">
+                    <span>GST: {med.gst_rate !== undefined && med.gst_rate !== null ? `${med.gst_rate}%` : '12%'}</span>
+                    {med.hsn_code && <span>HSN: {med.hsn_code}</span>}
+                  </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
