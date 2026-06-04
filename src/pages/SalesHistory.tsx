@@ -69,7 +69,13 @@ const SalesHistory = () => {
 
   const fetchShopDetails = async () => {
     try {
-      const { data, error } = await supabase.from('profiles').select('*').single();
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user) return;
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authData.user.id)
+        .single();
       if (!error) setShopDetails(data);
     } catch (error) {
       // Handle error silently
@@ -252,7 +258,7 @@ const SalesHistory = () => {
         doc.setFontSize(22);
         doc.setTextColor(180, 180, 180);
         doc.setFont('helvetica', 'bold');
-        const title = bill.is_gst ? 'TAX INVOICE' : 'RETAIL INVOICE';
+        const title = bill.is_gst ? 'TAX INVOICE' : 'BILL OF SUPPLY';
         doc.text(title, pageWidth - 15, 20, { align: 'right' });
 
         doc.setFontSize(10);

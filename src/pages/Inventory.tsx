@@ -43,16 +43,20 @@ const Inventory = () => {
     setLoading(true);
 
     try {
+      const { data: authData } = await supabase.auth.getUser();
+      const profilePromise = authData?.user ? supabase
+        .from('profiles')
+        .select('expiry_threshold_days, low_stock_threshold')
+        .eq('id', authData.user.id)
+        .single() : Promise.resolve({ data: null, error: null });
+
       // Parallel fetch: medicines + profile settings
       const [medicinesData, profileData] = await Promise.all([
         supabase
           .from('medicines')
           .select('*')
           .order('name', { ascending: true }),
-        supabase
-          .from('profiles')
-          .select('expiry_threshold_days, low_stock_threshold')
-          .single()
+        profilePromise
       ]);
 
       if (medicinesData.error) throw medicinesData.error;

@@ -48,10 +48,12 @@ const Returns = () => {
     setLoading(true);
     try {
       // 1. Fetch user preference
-      const { data: profile } = await supabase
+      const { data: authData } = await supabase.auth.getUser();
+      const { data: profile } = authData?.user ? await supabase
         .from('profiles')
         .select('expiry_threshold_days')
-        .single();
+        .eq('id', authData.user.id)
+        .single() : { data: null };
       
       const threshold = profile?.expiry_threshold_days || 60;
       setThresholdDays(threshold);

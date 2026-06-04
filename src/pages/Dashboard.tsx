@@ -40,10 +40,12 @@ const Dashboard = () => {
     setLoading(true);
     try {
       // 0. Fetch Profile for Threshold
-      const { data: profile } = await supabase
+      const { data: authData } = await supabase.auth.getUser();
+      const { data: profile } = authData?.user ? await supabase
         .from('profiles')
         .select('expiry_threshold_days, low_stock_threshold')
-        .single();
+        .eq('id', authData.user.id)
+        .single() : { data: null };
       
       const threshold = profile?.expiry_threshold_days || 60;
       const stockThreshold = profile?.low_stock_threshold || 10;
