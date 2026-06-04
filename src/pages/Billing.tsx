@@ -21,6 +21,7 @@ const Billing = () => {
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [sellerDLNumber, setSellerDLNumber] = useState<string | null>(null);
   const [sellerGstin, setSellerGstin] = useState<string | null>(null);
+  const [shopName, setShopName] = useState<string>('');
   const [isGstEnabled, setIsGstEnabled] = useState(false);
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
@@ -105,12 +106,13 @@ const Billing = () => {
       if (user) {
         const { data } = await supabase
           .from('profiles')
-          .select('dl_number, low_stock_threshold, gstin')
+          .select('dl_number, low_stock_threshold, gstin, shop_name')
           .eq('id', user.id)
           .single();
         if (data) {
           if (data.dl_number) setSellerDLNumber(data.dl_number);
           if (data.low_stock_threshold) setLowStockThreshold(data.low_stock_threshold);
+          if (data.shop_name) setShopName(data.shop_name);
           if (data.gstin) {
             setSellerGstin(data.gstin);
             setIsGstEnabled(true);
@@ -281,8 +283,8 @@ const Billing = () => {
     try {
       // Hybrid Approach: server gives sequence, client formats with local time
       const now = new Date();
-      // 1. Get Date Key for DB (YYYY-MM-DD)
-      const dateKey = format(now, 'yyyy-MM-dd');
+      // 1. Get Date Key for DB (YYYY-MM-01 to reset sequence monthly)
+      const dateKey = format(now, 'yyyy-MM-01');
       
       // 2. call RPC to get next sequence integer
       const { data: sequence, error: seqError } = await supabase.rpc('get_next_invoice_sequence', { 
@@ -293,14 +295,14 @@ const Billing = () => {
       if (seqError) throw new Error("Failed to get invoice sequence: " + seqError.message);
       if (sequence === null || sequence === undefined) throw new Error("No sequence returned from server");
 
-      // 3. Format locally: INV-YYYYMMDD-HHmm-SEQUENCE (Regular) or INV-1-YYYYMMDD-HHmm-SEQUENCE (GST)
-      const dateStr = format(now, 'yyyyMMdd');
-      const timeStr = format(now, 'HHmm');
-      const seqStr = sequence.toString().padStart(6, '0');
+      // 3. Format locally: [SHOP_INITIALS]-MMYY-[4-DIGIT-SEQ]
+      const monthYearStr = format(now, 'MMyy');
+      const seqStr = sequence.toString().padStart(4, '0');
+      const initials = shopName.trim().split(/\s+/).map(w => w[0]?.toUpperCase() || '').join('').substring(0, 5) || 'INV';
       
       const invoiceNumber = isGstEnabled 
-        ? `INV-1-${dateStr}-${timeStr}-${seqStr}` 
-        : `INV-${dateStr}-${timeStr}-${seqStr}`;
+        ? `${initials}-1-${monthYearStr}-${seqStr}` 
+        : `${initials}-${monthYearStr}-${seqStr}`;
 
       const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * item.cartQuantity), 0);
       const gstDetails = calculateGstDetails();
