@@ -21,7 +21,7 @@ import { triggerLowStockAlert } from '../lib/notificationUtils';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Select } from './ui/Select';
-import { cn } from '../lib/utils';
+import { cn, handleFormError } from '../lib/utils';
 
 // Helper to format date typed by user to MM/YY (e.g. 12/28)
 const formatToMMYY = (value: string): string => {
@@ -160,7 +160,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     purchased_from: '',
     company: '',
     hsn_code: '',
-    gst_rate: 12
+    gst_rate: 5
   };
 
   const [formData, setFormData] = useState<MedicineFormState>(initialFormData);
@@ -183,7 +183,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         setFormData({
           ...initialFormData,
           ...(rest as unknown as MedicineFormState),
-          gst_rate: rest.gst_rate !== undefined && rest.gst_rate !== null ? rest.gst_rate : 12,
+          gst_rate: rest.gst_rate !== undefined && rest.gst_rate !== null ? rest.gst_rate : 5,
           hsn_code: rest.hsn_code || '',
         });
         setMfgDateText(formatDateToMMYY(rest.manufacture_date || ''));
@@ -368,7 +368,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
           units_per_packet: medicine.units_per_packet || '',
           quantity_type: medicine.quantity_type || 'Strip',
           hsn_code: medicine.hsn_code || '',
-          gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 12,
+          gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 5,
       }));
       setIsSelectedFromCatalog(true);
       setSearchResults([]);
@@ -446,6 +446,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     if (!formData.purchased_from.trim()) newErrors.purchased_from = "This field is required";
     if (!formData.company.trim()) newErrors.company = "This field is required";
     if (!formData.batch_no.trim()) newErrors.batch_no = "This field is required";
+    if (!formData.units_per_packet) newErrors.units_per_packet = "This field is required";
     
     if (mfgDateText && !parseMfgDate(mfgDateText)) {
         newErrors.manufacture_date = "Invalid format. Use MM/YY";
@@ -466,6 +467,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     
     if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        handleFormError(newErrors);
         setLoading(false);
         return;
     }
@@ -484,7 +486,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         stock_loose: formData.stock_loose === '' ? 0 : formData.stock_loose,
         mrp: formData.mrp === '' ? 0 : formData.mrp,
         purchase_price: formData.purchase_price === '' ? 0 : formData.purchase_price,
-        gst_rate: formData.gst_rate === '' ? 12 : formData.gst_rate,
+        gst_rate: formData.gst_rate === '' ? 5 : formData.gst_rate,
         hsn_code: formData.hsn_code || null,
         user_id: user.id
       };
@@ -511,7 +513,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
               category: formData.quantity_type,
               hsn_code: formData.hsn_code || null,
-              gst_rate: formData.gst_rate === '' ? 12 : formData.gst_rate
+              gst_rate: formData.gst_rate === '' ? 5 : formData.gst_rate
           };
           
           await supabase
@@ -868,6 +870,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             placeholder='10'
                             onChange={handleChange}
                             disabled={formData.quantity_type === 'Unit' || !isEditing}
+                            error={errors.units_per_packet}
                           />
                         </div>
                       </div>

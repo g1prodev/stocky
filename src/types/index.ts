@@ -33,6 +33,7 @@ export interface MedicineInsert extends Omit<Medicine, 'id' | 'created_at'> { }
 export interface CartItem extends Medicine {
   cartQuantity: number;
   sellingPrice: number;
+  discountPercent?: number;
   gst_amount?: number;
 }
 

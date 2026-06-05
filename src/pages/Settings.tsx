@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Store, MapPin, Bell, Save, Loader2 } from 'lucide-react';
 import type { Profile } from '../types';
 import SuccessModal from '../components/SuccessModal';
+import { handleFormError } from '../lib/utils';
 
 const Settings = () => {
   const [loading, setLoading] = useState(true);
@@ -110,6 +111,7 @@ const Settings = () => {
 
     if (!isValid) {
       setErrors(newErrors);
+      handleFormError(newErrors);
       return;
     }
 

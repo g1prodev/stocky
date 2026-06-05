@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import { Search, Trash2, ShoppingCart, Save, Plus, Loader2, User, Phone, Stethoscope, CreditCard, AlertCircle, Receipt, MapPin, Barcode } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine, CartItem } from '../types';
-import { cn } from '../lib/utils';
+import { cn, handleFormError } from '../lib/utils';
 // import { getNewInvoiceNumber } from '../lib/billUtils';
 import SuccessModal from '../components/SuccessModal';
 import { triggerLowStockAlert } from '../lib/notificationUtils';
@@ -40,6 +40,7 @@ const Billing = () => {
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [grandTotal, setGrandTotal] = useState(0);
   const [lowStockThreshold, setLowStockThreshold] = useState(10);
+  const [globalDiscount, setGlobalDiscount] = useState<number | ''>('');
 
   // Success Modal
   const [successModal, setSuccessModal] = useState<{isOpen: boolean, title: string, message: string}>({
@@ -168,10 +169,13 @@ const Billing = () => {
           : item
       ));
     } else {
+      const initialDiscount = globalDiscount === '' ? 0 : globalDiscount;
+      const initialSellingPrice = Number((medicine.mrp * (1 - initialDiscount / 100)).toFixed(2));
       setCart([...cart, { 
         ...medicine, 
         cartQuantity: 1, 
-        sellingPrice: medicine.mrp,
+        sellingPrice: initialSellingPrice,
+        discountPercent: initialDiscount,
         gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 12,
         hsn_code: medicine.hsn_code || ''
       }]); 
@@ -184,14 +188,33 @@ const Billing = () => {
     setCart(cart.filter(item => item.id !== id));
   };
 
-  const updateCartItem = (id: string, field: 'cartQuantity' | 'sellingPrice', value: number) => {
-    if (value < 0) return;
+  const updateCartItem = (id: string, field: 'cartQuantity' | 'sellingPrice' | 'discountPercent', value: number) => {
+    if (value < 0 && field !== 'discountPercent') return;
+    if (value < 0 && field === 'discountPercent') value = 0;
     
     setCart(cart.map(item => {
         if (item.id === id) {
+            if (field === 'discountPercent') {
+                const sellingPrice = Number((item.mrp * (1 - value / 100)).toFixed(2));
+                return { ...item, discountPercent: value, sellingPrice };
+            }
+            if (field === 'sellingPrice') {
+                const discountPercent = item.mrp ? Number(((1 - value / item.mrp) * 100).toFixed(2)) : 0;
+                return { ...item, sellingPrice: value, discountPercent };
+            }
             return { ...item, [field]: value };
         }
         return item;
+    }));
+  };
+
+  const handleGlobalDiscountChange = (val: string) => {
+    const discount = val === '' ? 0 : parseFloat(val);
+    setGlobalDiscount(val === '' ? '' : discount);
+    
+    setCart(prevCart => prevCart.map(item => {
+        const sellingPrice = Number((item.mrp * (1 - discount / 100)).toFixed(2));
+        return { ...item, discountPercent: discount, sellingPrice };
     }));
   };
 
@@ -268,6 +291,7 @@ const Billing = () => {
     
     if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        handleFormError(newErrors);
         return;
     }
 
@@ -448,6 +472,7 @@ const Billing = () => {
                   <div>
                     <Input 
                       icon={User}
+                      name="customerName"
                       placeholder="Customer Name" 
                       value={customerName}
                       onChange={(e) => {
@@ -460,6 +485,7 @@ const Billing = () => {
                   <div>
                     <Input 
                       icon={Phone}
+                      name="phone"
                       placeholder="Phone Number" 
                       value={phone}
                       onChange={(e) => {
@@ -640,9 +666,13 @@ const Billing = () => {
                           </div>
                           <div>
                             <h4 className="font-bold text-gray-900 text-xs line-clamp-1">{item.name}</h4>
-                            <p className="text-[9px] text-gray-500 uppercase tracking-wide">
+                            <p className="text-[9px] text-gray-500 uppercase tracking-wide mb-1">
                               Batch: {item.batch_no} {isGstEnabled && `| GST: ${item.gst_rate || 12}%`}
                             </p>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-1 rounded">MRP: ₹{item.mrp}</span>
+                              <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">PP: ₹{item.purchase_price}</span>
+                            </div>
                           </div>
                         </div>
                         <button 
@@ -653,28 +683,37 @@ const Billing = () => {
                         </button>
                      </div>
                      
-                     <div className="grid grid-cols-2 gap-2 items-end bg-gray-50 p-1 rounded-lg">
+                     <div className="grid grid-cols-3 gap-2 items-end bg-gray-50 p-2 rounded-lg mt-2">
                         <div className="relative">
-                          <label className="text-[8px] uppercase font-bold text-gray-400 mb-0.5 block pl-1">Quantity</label>
+                          <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1">Quantity</label>
                           <input 
                             type="number" 
                             min="1"
                             value={item.cartQuantity}
                             onChange={(e) => updateCartItem(item.id, 'cartQuantity', parseInt(e.target.value) || 0)}
-                            className="w-full text-xs font-bold bg-white border border-gray-200 rounded-md py-1 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
+                            className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
                           />
                         </div>
                         <div className="relative">
-                          <div className="flex justify-between items-baseline mb-0.5">
-                            <label className="text-[8px] uppercase font-bold text-gray-400 block pl-1 mb-0">Rate (₹)</label>
-                            <span className="text-[8px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">PP: ₹{item.purchase_price}</span>
-                          </div>
+                          <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1">Disc (%)</label>
+                          <input 
+                            type="number" 
+                            min="0"
+                            max="100"
+                            value={item.discountPercent === undefined ? '' : item.discountPercent}
+                            onChange={(e) => updateCartItem(item.id, 'discountPercent', parseFloat(e.target.value) || 0)}
+                            className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
+                            placeholder="0"
+                          />
+                        </div>
+                        <div className="relative">
+                          <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1">Rate (₹)</label>
                           <input 
                             type="number" 
                             step="0.01"
                             value={item.sellingPrice}
                             onChange={(e) => updateCartItem(item.id, 'sellingPrice', parseFloat(e.target.value) || 0)}
-                            className="w-full text-xs font-bold bg-white border border-gray-200 rounded-md py-1 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
+                            className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
                           />
                         </div>
                      </div>
@@ -699,49 +738,64 @@ const Billing = () => {
              </div>
 
             {/* Footer Totals */}
-            <div className="relative p-6 bg-white shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.1)] z-20">
+            <div className="relative p-4 bg-white shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.1)] z-20">
                {/* Decorative serrated edge top */}
                <div className="absolute top-0 left-0 right-0 h-4 -mt-4 overflow-hidden pointer-events-none">
                  {/* CSS Trick for serrated edge if possible, or just shadow */}
                  <div className="h-4 w-full bg-gradient-to-t from-black/5 to-transparent"></div>
                </div>
 
-               <div className="space-y-3 mb-6">
-                 <div className="flex justify-between items-center text-sm">
+               <div className="mb-3">
+                 <div className="flex items-center justify-between mb-2 pb-2 border-b border-gray-100">
+                   <label className="text-sm font-bold text-gray-800">Apply Global Discount (%)</label>
+                   <input
+                     type="number"
+                     min="0"
+                     max="100"
+                     value={globalDiscount}
+                     onChange={(e) => handleGlobalDiscountChange(e.target.value)}
+                     className="w-24 text-sm font-bold bg-gray-50 border border-gray-200 rounded-lg py-1 px-2 focus:ring-2 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all text-right"
+                     placeholder="0"
+                   />
+                 </div>
+               </div>
+
+               <div className="space-y-1.5 mb-4">
+                 <div className="flex justify-between items-center text-xs">
                    <span className="text-gray-500 font-medium">Items</span>
                    <span className="font-bold text-gray-800">{cart.length}</span>
                  </div>
                  {isGstEnabled ? (
                    <>
-                     <div className="flex justify-between items-center text-sm">
+                     <div className="flex justify-between items-center text-xs">
                        <span className="text-gray-500 font-medium">Taxable Value (Excl. Tax)</span>
                        <span className="font-bold text-gray-800">₹{calculateGstDetails().taxableAmount.toFixed(2)}</span>
                      </div>
                       {getGstRateBreakdown().map((group) => (
                         <Fragment key={group.rate}>
-                          <div className="flex justify-between items-center text-xs text-gray-400">
+                          <div className="flex justify-between items-center text-[10px] text-gray-400">
                             <span>CGST ({(group.rate / 2).toFixed(1)}%)</span>
                             <span>₹{group.cgst.toFixed(2)}</span>
                           </div>
-                          <div className="flex justify-between items-center text-xs text-gray-400">
+                          <div className="flex justify-between items-center text-[10px] text-gray-400">
                             <span>SGST ({(group.rate / 2).toFixed(1)}%)</span>
                             <span>₹{group.sgst.toFixed(2)}</span>
                           </div>
                         </Fragment>
                       ))}
-                     <div className="flex justify-between items-center text-sm">
+                     <div className="flex justify-between items-center text-xs">
                        <span className="text-gray-500 font-medium">Total GST</span>
                        <span className="font-bold text-gray-800">₹{calculateGstDetails().totalGst.toFixed(2)}</span>
                      </div>
                    </>
                  ) : null}
-                 <div className="flex justify-between items-center text-sm">
+                 <div className="flex justify-between items-center text-xs">
                    <span className="text-gray-500 font-medium">Subtotal (Incl. Tax)</span>
                    <span className="font-bold text-gray-800">₹{grandTotal.toFixed(2)}</span>
                  </div>
-                 <div className="flex justify-between items-center pt-4 border-t-2 border-dashed border-gray-100">
-                   <span className="text-lg font-bold text-gray-800">Total Payable</span>
-                   <span className="text-3xl font-black text-brand-primary-start">
+                 <div className="flex justify-between items-center pt-2 border-t-2 border-dashed border-gray-100">
+                   <span className="text-base font-bold text-gray-800">Total Payable</span>
+                   <span className="text-2xl font-black text-brand-primary-start">
                      ₹{grandTotal.toFixed(2)}
                    </span>
                  </div>

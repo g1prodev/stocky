@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { motion } from 'framer-motion';
 import { Loader2, ShieldCheck, Mail, Lock, User, Store, Phone, MapPin, ArrowRight, Sparkles } from 'lucide-react';
 import SuccessModal from '../components/SuccessModal';
+import { handleFormError } from '../lib/utils';
 
 const SignUp = () => {
     const navigate = useNavigate();
@@ -61,13 +62,17 @@ const SignUp = () => {
         if (!formData.state.trim()) { newErrors.state = "Required."; isValid = false; }
 
         setErrors(newErrors);
-        return isValid;
+        return { isValid, newErrors };
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!validateForm()) return;
+        const { isValid, newErrors } = validateForm();
+        if (!isValid) {
+            handleFormError(newErrors);
+            return;
+        }
 
         setLoading(true);
         setErrors({});
