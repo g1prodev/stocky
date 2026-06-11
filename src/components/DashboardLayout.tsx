@@ -14,8 +14,7 @@ import {
   User,
   History,
   DollarSign,
-  Shield,
-  Receipt
+  Shield
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { checkInventoryNotifications } from '../lib/inventoryUtils';
@@ -93,8 +92,7 @@ const DashboardLayout = () => {
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
     ...(user?.is_admin ? [{ icon: Shield, label: 'Admin', path: '/admin' }] : []),
-    { icon: ShoppingCart, label: 'POS Billing', path: '/billing' },
-    { icon: Receipt, label: 'Billing (Legacy)', path: '/billing-legacy' },
+    { icon: ShoppingCart, label: 'Billing', path: '/billing' },
     { icon: Package, label: 'Inventory', path: '/inventory' },
     { icon: History, label: 'Sales History', path: '/sales-history' },
     { icon: RotateCcw, label: 'Returns', path: '/returns' },
