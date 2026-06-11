@@ -98,6 +98,7 @@ export interface Profile {
   expiry_threshold_days: number;
   low_stock_threshold: number;
   bill_footer_message?: string;
+  auto_generate_gst_bill?: boolean;
   created_at: string;
 }
 

@@ -25,6 +25,7 @@ const Settings = () => {
     expiry_threshold_days: 60,
     low_stock_threshold: 10,
     bill_footer_message: '', // Added default
+    auto_generate_gst_bill: false,
   });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
@@ -74,6 +75,7 @@ const Settings = () => {
           low_stock_threshold: data.low_stock_threshold || 10,
           // FIX 2: Load the saved message from DB
           bill_footer_message: data.bill_footer_message || '',
+          auto_generate_gst_bill: data.auto_generate_gst_bill || false,
         });
       }
     } catch (error) {
@@ -84,10 +86,11 @@ const Settings = () => {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
+    const { name, value, type } = e.target;
+    const checked = (e.target as HTMLInputElement).checked;
     setFormData(prev => ({
       ...prev,
-      [name]: (name === 'expiry_threshold_days' || name === 'low_stock_threshold') ? parseInt(value) || 0 : value
+      [name]: type === 'checkbox' ? checked : (name === 'expiry_threshold_days' || name === 'low_stock_threshold') ? parseInt(value) || 0 : value
     }));
     // Clear error
     if (errors[name]) {
@@ -136,6 +139,7 @@ const Settings = () => {
           expiry_threshold_days: formData.expiry_threshold_days,
           low_stock_threshold: formData.low_stock_threshold,
           bill_footer_message: formData.bill_footer_message, // Explicitly update this field
+          auto_generate_gst_bill: formData.auto_generate_gst_bill,
         })
         .eq('id', userId);
 
@@ -413,6 +417,20 @@ const Settings = () => {
                 <p className="text-xs text-gray-400 ml-1">
                   This text will appear at the bottom center of every PDF invoice.
                 </p>
+              </div>
+
+              <div className="flex items-center gap-4 max-w-lg p-5 bg-[#FFF5F0] rounded-2xl">
+                <input
+                  type="checkbox"
+                  name="auto_generate_gst_bill"
+                  id="auto_generate_gst_bill"
+                  checked={formData.auto_generate_gst_bill || false}
+                  onChange={handleChange}
+                />
+                <div>
+                  <label htmlFor="auto_generate_gst_bill" className="text-sm font-semibold text-gray-700 cursor-pointer">Auto Gap Filler (GST)</label>
+                  <p className="text-xs text-gray-400 mt-0.5">Automatically generate empty GST bills for skipped days to maintain invoice sequence.</p>
+                </div>
               </div>
             </div>
 

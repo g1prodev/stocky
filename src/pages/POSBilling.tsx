@@ -40,6 +40,7 @@ const POSBilling = () => {
   const [sellerGstin, setSellerGstin] = useState<string | null>(null);
   const [shopName, setShopName] = useState<string>('');
   const [isGstEnabled, setIsGstEnabled] = useState(false);
+  const [autoGapFillerEnabled, setAutoGapFillerEnabled] = useState(false);
 
   // Success Modal
   const [successModal, setSuccessModal] = useState<{isOpen: boolean, title: string, message: string}>({
@@ -97,7 +98,7 @@ const POSBilling = () => {
       if (user) {
         const { data } = await supabase
           .from('profiles')
-          .select('dl_number, low_stock_threshold, gstin, shop_name')
+          .select('dl_number, low_stock_threshold, gstin, shop_name, auto_generate_gst_bill')
           .eq('id', user.id)
           .single();
         if (data) {
@@ -108,6 +109,9 @@ const POSBilling = () => {
             setSellerGstin(data.gstin);
             // Default to GST enabled if GSTIN exists, since POS might need it
             // but we can leave it false by default if they prefer
+          }
+          if (data.auto_generate_gst_bill !== undefined) {
+            setAutoGapFillerEnabled(data.auto_generate_gst_bill);
           }
         }
       }
@@ -408,7 +412,7 @@ const POSBilling = () => {
     setIsSubmitting(true);
 
     try {
-      if (isGstEnabled) {
+      if (isGstEnabled && autoGapFillerEnabled) {
         await fillGstInvoiceGaps();
       }
 
