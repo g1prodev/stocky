@@ -351,6 +351,18 @@ const SalesHistory = () => {
       };
 
       // --- 2. PREPARE TABLE DATA ---
+      const formatQuantity = (item: any) => {
+        if (item.pack === undefined && item.strip === undefined && item.tabs === undefined) {
+          return item.quantity;
+        }
+        const parts = [];
+        if (item.pack && item.pack > 0) parts.push(`${item.pack}P`);
+        if (item.strip && item.strip > 0) parts.push(`${item.strip}S`);
+        if (item.tabs && item.tabs > 0) parts.push(`${item.tabs}T`);
+        if (parts.length === 0) return '0';
+        return parts.join(' ');
+      };
+
       const tableColumn = bill.is_gst 
         ? ["Item Name", "HSN", "Qty", "Price", "GST Rate", "GST Amt", "Taxable Value", "Total"]
         : ["Item Name", "Qty", "Price", "Total"];
@@ -360,7 +372,7 @@ const SalesHistory = () => {
           return [
             item.medicine_name,
             item.hsn_code || 'N/A',
-            item.quantity,
+            formatQuantity(item),
             `Rs. ${item.selling_price.toFixed(2)}`,
             item.gst_rate !== undefined ? `${item.gst_rate}%` : '12%',
             `Rs. ${(item.gst_amount || 0).toFixed(2)}`,
@@ -370,7 +382,7 @@ const SalesHistory = () => {
         } else {
           return [
             item.medicine_name,
-            item.quantity,
+            formatQuantity(item),
             `Rs. ${item.selling_price.toFixed(2)}`,
             `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
           ];

@@ -25,6 +25,7 @@ const Billing = () => {
   const [isGstEnabled, setIsGstEnabled] = useState(false);
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
+  const [customerPan, setCustomerPan] = useState('');
   const [errors, setErrors] = useState<{customerName?: string, phone?: string}>({});
 
   // Search & Inventory
@@ -61,6 +62,7 @@ const Billing = () => {
         if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
         if (parsed.customerAddress) setCustomerAddress(parsed.customerAddress);
         if (parsed.customerGstin) setCustomerGstin(parsed.customerGstin);
+        if (parsed.customerPan) setCustomerPan(parsed.customerPan);
         if (parsed.cart) setCart(parsed.cart);
       } catch (e) {
         console.error('Failed to parse draft bill', e);
@@ -78,6 +80,7 @@ const Billing = () => {
         paymentMode,
         customerAddress,
         customerGstin,
+        customerPan,
         cart,
       };
       localStorage.setItem('stocky_draft_bill', JSON.stringify(draftBill));
@@ -85,7 +88,7 @@ const Billing = () => {
        // if completely empty, might as well clear it so we don't save empty state
        localStorage.removeItem('stocky_draft_bill');
     }
-  }, [customerName, phone, doctorName, paymentMode, customerAddress, customerGstin, cart]);
+  }, [customerName, phone, doctorName, paymentMode, customerAddress, customerGstin, customerPan, cart]);
 
   // --- Search Logic ---
   useEffect(() => {
@@ -136,15 +139,42 @@ const Billing = () => {
     const { data, error } = await supabase
       .from('medicines')
       .select('*')
-      .or(`name.ilike.%${searchTerm}%,composition.ilike.%${searchTerm}%`)
+      .or(`name.ilike.%${searchTerm}%,composition.ilike.%${searchTerm}%,batch_no.ilike.%${searchTerm}%`)
       .or('stock_packets.gt.0,stock_loose.gt.0')
       .gt('expiry_date', new Date().toISOString().split('T')[0]) 
-      .limit(10);
+      .limit(50);
       
     if (error) {
         // console.error(error);
+    } else if (data) {
+      const getSearchScore = (med: Medicine, term: string): number => {
+        const t = term.toLowerCase().trim();
+        if (!t) return 0;
+        const name = (med.name || '').toLowerCase();
+        const composition = (med.composition || '').toLowerCase();
+        const batch = (med.batch_no || '').toLowerCase();
+
+        if (name.startsWith(t)) return 1;
+        if (name.includes(t)) return 2;
+        if (composition.startsWith(t)) return 3;
+        if (composition.includes(t)) return 4;
+        if (batch.startsWith(t)) return 5;
+        if (batch.includes(t)) return 6;
+        return 7;
+      };
+
+      const sortedData = [...data].sort((a, b) => {
+        const scoreA = getSearchScore(a, searchTerm);
+        const scoreB = getSearchScore(b, searchTerm);
+        if (scoreA !== scoreB) {
+          return scoreA - scoreB;
+        }
+        return (a.name || '').localeCompare(b.name || '');
+      });
+
+      setSearchResults(sortedData.slice(0, 20));
     } else {
-        setSearchResults(data || []);
+      setSearchResults([]);
     }
     setIsSearching(false);
   };
@@ -154,26 +184,39 @@ const Billing = () => {
     const existingItem = cart.find(item => item.id === medicine.id);
     
     // Check stock
-    const currentQtyInCart = existingItem ? existingItem.cartQuantity : 0;
+    const currentTabsInCart = existingItem ? existingItem.cartQuantity : 0;
+    const tabsPerStrip = medicine.tabs_per_strip || 10;
     
-    if (currentQtyInCart + 1 > getTotalStock(medicine)) {
+    if (currentTabsInCart + tabsPerStrip > getTotalStock(medicine)) {
          setMessage({ type: 'error', text: `Insufficient stock for ${medicine.name}` });
          setTimeout(() => setMessage(null), 3000);
          return;
     }
 
     if (existingItem) {
-      setCart(cart.map(item => 
-        item.id === medicine.id 
-          ? { ...item, cartQuantity: item.cartQuantity + 1 } 
-          : item
-      ));
+      setCart(cart.map(item => {
+        if (item.id === medicine.id) {
+          if (item.quantity_type === 'Unit') {
+            const newBoxes = (item.cartBoxes || 0) + 1;
+            return { ...item, cartBoxes: newBoxes, cartQuantity: item.cartQuantity + 1 };
+          } else {
+            const newStrips = (item.cartStrips || 0) + 1;
+            const newTabs = item.cartQuantity + tabsPerStrip;
+            return { ...item, cartStrips: newStrips, cartQuantity: newTabs };
+          }
+        }
+        return item;
+      }));
     } else {
       const initialDiscount = globalDiscount === '' ? 0 : globalDiscount;
       const initialSellingPrice = Number((medicine.mrp * (1 - initialDiscount / 100)).toFixed(2));
+      const isUnit = medicine.quantity_type === 'Unit';
       setCart([...cart, { 
         ...medicine, 
-        cartQuantity: 1, 
+        cartBoxes: isUnit ? 1 : 0,
+        cartStrips: isUnit ? 0 : 1,
+        cartTabs: 0,
+        cartQuantity: tabsPerStrip, 
         sellingPrice: initialSellingPrice,
         discountPercent: initialDiscount,
         gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 12,
@@ -188,7 +231,7 @@ const Billing = () => {
     setCart(cart.filter(item => item.id !== id));
   };
 
-  const updateCartItem = (id: string, field: 'cartQuantity' | 'sellingPrice' | 'discountPercent', value: number) => {
+  const updateCartItem = (id: string, field: 'cartBoxes' | 'cartStrips' | 'cartTabs' | 'sellingPrice' | 'discountPercent', value: number) => {
     if (value < 0 && field !== 'discountPercent') return;
     if (value < 0 && field === 'discountPercent') value = 0;
     
@@ -202,7 +245,14 @@ const Billing = () => {
                 const discountPercent = item.mrp ? Number(((1 - value / item.mrp) * 100).toFixed(2)) : 0;
                 return { ...item, sellingPrice: value, discountPercent };
             }
-            return { ...item, [field]: value };
+            
+            const updatedItem = { ...item, [field]: value };
+            const stripsPerBox = updatedItem.units_per_packet || 10;
+            const tabsPerStrip = updatedItem.tabs_per_strip || 10;
+            
+            updatedItem.cartQuantity = ((updatedItem.cartBoxes || 0) * stripsPerBox * tabsPerStrip) + ((updatedItem.cartStrips || 0) * tabsPerStrip) + (updatedItem.cartTabs || 0);
+            
+            return updatedItem;
         }
         return item;
     }));
@@ -219,7 +269,7 @@ const Billing = () => {
   };
 
   const calculateTotal = () => {
-    return cart.reduce((total, item) => total + (item.sellingPrice * item.cartQuantity), 0);
+    return cart.reduce((total, item) => total + (item.sellingPrice * (item.cartQuantity / (item.tabs_per_strip || 10))), 0);
   };
 
   const calculateGstDetails = () => {
@@ -235,7 +285,7 @@ const Billing = () => {
     let totalGst = 0;
     cart.forEach(item => {
       const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
-      const itemTotal = item.sellingPrice * item.cartQuantity;
+      const itemTotal = item.sellingPrice * (item.cartQuantity / (item.tabs_per_strip || 10));
       // Inclusive GST formula: GST = Total - Total / (1 + Rate/100)
       const gst = itemTotal - (itemTotal / (1 + rate / 100));
       totalGst += gst;
@@ -261,7 +311,7 @@ const Billing = () => {
 
     cart.forEach(item => {
       const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
-      const itemTotal = item.sellingPrice * item.cartQuantity;
+      const itemTotal = item.sellingPrice * (item.cartQuantity / (item.tabs_per_strip || 10));
       const gst = itemTotal - (itemTotal / (1 + rate / 100));
       const taxable = itemTotal - gst;
 
@@ -328,12 +378,12 @@ const Billing = () => {
         ? `${initials}-1-${monthYearStr}-${seqStr}` 
         : `${initials}-${monthYearStr}-${seqStr}`;
 
-      const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * item.cartQuantity), 0);
+      const totalProfit = cart.reduce((acc, item) => acc + ((item.sellingPrice - item.purchase_price) * (item.cartQuantity / (item.tabs_per_strip || 10))), 0);
       const gstDetails = calculateGstDetails();
       
       const mappedItems = cart.map(item => {
         const rate = isGstEnabled ? (item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12) : 0;
-        const itemTotal = item.sellingPrice * item.cartQuantity;
+        const itemTotal = item.sellingPrice * (item.cartQuantity / (item.tabs_per_strip || 10));
         const amount = isGstEnabled ? (itemTotal - (itemTotal / (1 + rate / 100))) : 0;
         return {
           ...item,
@@ -357,7 +407,8 @@ const Billing = () => {
         p_seller_gstin: sellerGstin,
         p_is_gst: isGstEnabled,
         p_customer_address: customerAddress || null,
-        p_customer_gstin: customerGstin || null
+        p_customer_gstin: customerGstin || null,
+        p_customer_pan: customerPan || null
       });
 
       if (error) throw error;
@@ -369,14 +420,11 @@ const Billing = () => {
           message: `Invoice #${invoiceNumber} generated successfully.`
       });
 
-      // --- Instant Inventory Alert (Billing) ---
       cart.forEach(item => {
-         // Logic: Estimate new box count
-         const unitsPerBox = item.units_per_packet && item.units_per_packet > 0 ? item.units_per_packet : 1;
-         const currentTotalUnits = (item.stock_packets * unitsPerBox) + item.stock_loose;
-         const soldUnits = item.cartQuantity; // Assuming cart is unit-based
-         const remainingUnits = currentTotalUnits - soldUnits;
-         const remainingBoxes = Math.floor(remainingUnits / unitsPerBox);
+         const remainingTabs = getTotalStock(item) - item.cartQuantity;
+         const stripsPerBox = item.units_per_packet && item.units_per_packet > 0 ? item.units_per_packet : 10;
+         const tabsPerStrip = item.tabs_per_strip || 10;
+         const remainingBoxes = Math.floor(remainingTabs / (stripsPerBox * tabsPerStrip));
 
          if (remainingBoxes <= lowStockThreshold) {
              triggerLowStockAlert(item.name, remainingBoxes);
@@ -390,6 +438,8 @@ const Billing = () => {
       setDoctorName('');
       setCustomerAddress('');
       setCustomerGstin('');
+      setCustomerPan('');
+      setGlobalDiscount('');
       setErrors({});
       localStorage.removeItem('stocky_draft_bill');
       
@@ -408,8 +458,9 @@ const Billing = () => {
 
   const getTotalStock = (med: Medicine) => {
     // Calculate total individual tablets
-    const ratio = med.units_per_packet || 10; // Default to 10 pills per strip
-    const totalTablets = (med.stock_packets * ratio) + med.stock_loose;
+    const tabsPerStrip = med.tabs_per_strip || 10;
+    const stripsPerBox = med.units_per_packet || 10;
+    const totalTablets = (med.stock_packets * stripsPerBox * tabsPerStrip) + (med.stock_loose * tabsPerStrip) + (med.stock_tabs || 0);
 
     return totalTablets;
   };
@@ -523,16 +574,23 @@ const Billing = () => {
                       value={customerAddress}
                       onChange={(e) => setCustomerAddress(e.target.value)}
                     />
-                   {isGstEnabled ? (
+                   <div className="grid grid-cols-2 gap-2">
+                     {isGstEnabled && (
+                       <Input 
+                          icon={Barcode}
+                          placeholder="Customer GSTIN (Opt)" 
+                          value={customerGstin}
+                          onChange={(e) => setCustomerGstin(e.target.value)}
+                        />
+                     )}
                      <Input 
                         icon={Barcode}
-                        placeholder="Customer GSTIN (Optional)" 
-                        value={customerGstin}
-                        onChange={(e) => setCustomerGstin(e.target.value)}
+                        placeholder="Customer PAN (Opt)" 
+                        value={customerPan}
+                        onChange={(e) => setCustomerPan(e.target.value)}
+                        className={!isGstEnabled ? "col-span-2" : ""}
                       />
-                   ) : (
-                     <div></div>
-                   )}
+                   </div>
                </div>
           </div>
 
@@ -683,17 +741,43 @@ const Billing = () => {
                         </button>
                      </div>
                      
-                     <div className="grid grid-cols-3 gap-2 items-end bg-gray-50 p-2 rounded-lg mt-2">
-                        <div className="relative">
-                          <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1">Quantity</label>
-                          <input 
-                            type="number" 
-                            min="1"
-                            value={item.cartQuantity}
-                            onChange={(e) => updateCartItem(item.id, 'cartQuantity', parseInt(e.target.value) || 0)}
-                            className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-2 focus:ring-1 focus:ring-brand-primary-start/20 focus:border-brand-primary-start/50 outline-none transition-all"
-                          />
-                        </div>
+                                    <div className="grid grid-cols-4 gap-2 items-end bg-gray-50 p-2 rounded-lg mt-2">
+                        <div className="relative col-span-2 flex gap-1">
+                          <div className="flex-1">
+                            <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1 truncate">{item.quantity_type === 'Unit' ? 'Quantity' : 'Box'}</label>
+                            <input 
+                              type="number" 
+                              min="0"
+                              value={item.cartBoxes === undefined ? '' : item.cartBoxes}
+                              onChange={(e) => updateCartItem(item.id, 'cartBoxes', parseInt(e.target.value) || 0)}
+                              className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-1 focus:ring-1 focus:ring-brand-primary-start/20 outline-none text-center"
+                            />
+                          </div>
+                          {item.quantity_type !== 'Unit' && (
+                            <>
+                              <div className="flex-1">
+                                <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1 truncate">Strip</label>
+                                <input 
+                                  type="number" 
+                                  min="0"
+                                  value={item.cartStrips === undefined ? '' : item.cartStrips}
+                                  onChange={(e) => updateCartItem(item.id, 'cartStrips', parseInt(e.target.value) || 0)}
+                                  className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-1 focus:ring-1 focus:ring-brand-primary-start/20 outline-none text-center"
+                                />
+                              </div>
+                              <div className="flex-1">
+                                <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1 truncate">Tab</label>
+                                <input 
+                                  type="number" 
+                                  min="0"
+                                  value={item.cartTabs === undefined ? '' : item.cartTabs}
+                                  onChange={(e) => updateCartItem(item.id, 'cartTabs', parseInt(e.target.value) || 0)}
+                                  className="w-full text-sm font-bold bg-white border border-gray-200 rounded-md py-1.5 px-1 focus:ring-1 focus:ring-brand-primary-start/20 outline-none text-center"
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>  
                         <div className="relative">
                           <label className="text-[10px] uppercase font-bold text-gray-500 mb-1 block pl-1">Disc (%)</label>
                           <input 
@@ -721,14 +805,14 @@ const Billing = () => {
                      <div className="mt-1.5 flex flex-col gap-0.5 px-1 border-t border-dashed border-gray-100 pt-1.5">
                        {isGstEnabled && (
                          <div className="flex justify-between items-center text-[9px] text-gray-400">
-                           <span>Taxable Value: ₹{((item.cartQuantity * item.sellingPrice) - (item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100)))).toFixed(2)}</span>
-                           <span>GST Amt: ₹{(item.cartQuantity * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100))).toFixed(2)}</span>
+                           <span>Taxable Value: ₹{(((item.cartQuantity / (item.tabs_per_strip || 10)) * item.sellingPrice) - ((item.cartQuantity / (item.tabs_per_strip || 10)) * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100)))).toFixed(2)}</span>
+                           <span>GST Amt: ₹{((item.cartQuantity / (item.tabs_per_strip || 10)) * (item.sellingPrice - item.sellingPrice / (1 + (item.gst_rate || 12)/100))).toFixed(2)}</span>
                          </div>
                        )}
                        <div className="flex justify-between items-center">
                          <span className="text-[10px] text-gray-500 font-medium">Subtotal</span>
                          <span className="text-xs font-black text-gray-800">
-                           ₹{(item.cartQuantity * item.sellingPrice).toFixed(2)}
+                           ₹{((item.cartQuantity / (item.tabs_per_strip || 10)) * item.sellingPrice).toFixed(2)}
                          </span>
                        </div>
                      </div>

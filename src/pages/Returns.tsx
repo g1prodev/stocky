@@ -4,7 +4,8 @@ import {
   History, 
   ArrowRightLeft,
   X,
-  Trash2
+  Trash2,
+  Search
 } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
@@ -16,8 +17,9 @@ import ConfirmationModal from '../components/ConfirmationModal';
 
 const Returns = () => {
   const [activeTab, setActiveTab] = useState<'alerts' | 'history'>('alerts');
-  const [expiringMedicines, setExpiringMedicines] = useState<Medicine[]>([]);
+  const [allStockMedicines, setAllStockMedicines] = useState<Medicine[]>([]);
   const [returnHistory, setReturnHistory] = useState<Return[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Return Modal State
@@ -58,21 +60,19 @@ const Returns = () => {
       const threshold = profile?.expiry_threshold_days || 60;
       setThresholdDays(threshold);
 
-      // Get date 'threshold' days from now
-      const expiryDateLimit = addDays(new Date(), threshold).toISOString();
 
-      // Fetch medicines expiring soon
+
+      // Fetch medicines
       const { data, error } = await supabase
         .from('medicines')
         .select('*')
-        .lte('expiry_date', expiryDateLimit)
         .order('expiry_date', { ascending: true });
 
       if (error) throw error;
       
       // Filter out items with 0 stock on client side to show items that actually have stock to return
       const stockItems = (data || []).filter(m => m.stock_packets > 0 || m.stock_loose > 0);
-      setExpiringMedicines(stockItems);
+      setAllStockMedicines(stockItems);
     } catch (error) {
       // console.error('Error fetching expiring medicines:', error);
     } finally {
@@ -162,7 +162,7 @@ const Returns = () => {
     setSelectedMedicine(medicine);
     setReturnPackets('');
     setReturnLoose('');
-    setReturnRate('');
+    setReturnRate(medicine.purchase_price ? medicine.purchase_price.toString() : '');
     setReturnReason('Expired');
     setModalError(null);
     setIsReturnModalOpen(true);
@@ -181,13 +181,16 @@ const Returns = () => {
             return;
         }
 
-        if (packets > selectedMedicine.stock_packets || loose > selectedMedicine.stock_loose) {
-            setModalError('Cannot return more than current stock.');
+        const unitsPerPacket = selectedMedicine.units_per_packet || 10;
+        const totalStockUnits = (selectedMedicine.stock_packets * unitsPerPacket) + selectedMedicine.stock_loose;
+        const totalReturnUnits = (packets * unitsPerPacket) + loose;
+
+        if (totalReturnUnits > totalStockUnits) {
+            setModalError('Cannot return more than total current stock.');
             return;
         }
 
-        const totalUnits = (packets * selectedMedicine.units_per_packet) + loose;
-        const totalRefund = totalUnits * rate;
+        const totalRefund = totalReturnUnits * rate;
 
         try {
             // 0. GET CURRENT USER
@@ -198,29 +201,39 @@ const Returns = () => {
                 return;
             }
 
-            // 1. Call RPC for Atomic Transaction
-            // create_return_transaction_v3 handles:
-            // - Locking stock
-            // - Inserting return record
-            // - Capturing purchase_price snapshot
-            // - Capturing return_rate
-            // - Updating medicine stock
-            
-            const { error } = await supabase.rpc('create_return_transaction_v3', {
-              p_user_id: user.id,
-              p_medicine_id: selectedMedicine.id.toString(),
-              p_medicine_name: selectedMedicine.name,
-              p_batch_no: selectedMedicine.batch_no,
-              p_quantity_packets: packets,
-              p_quantity_loose: loose,
-              p_return_rate: rate,
-              p_total_refund_amount: totalRefund,
-              p_reason: returnReason
-            });
+            // 1. Calculate new stock
+            const newTotalUnits = totalStockUnits - totalReturnUnits;
+            const newPackets = Math.floor(newTotalUnits / unitsPerPacket);
+            const newLoose = newTotalUnits % unitsPerPacket;
 
-            if (error) throw error;
+            // 2. Update stock in DB
+            const { error: updateError } = await supabase
+                .from('medicines')
+                .update({ stock_packets: newPackets, stock_loose: newLoose })
+                .eq('id', selectedMedicine.id);
+                
+            if (updateError) throw updateError;
 
-            // 3. Update local state
+            // 3. Insert return log
+            const { error: insertError } = await supabase
+                .from('returns')
+                .insert({
+                    user_id: user.id,
+                    medicine_id: selectedMedicine.id,
+                    medicine_name: selectedMedicine.name,
+                    batch_no: selectedMedicine.batch_no,
+                    quantity_returned_packets: packets,
+                    quantity_returned_loose: loose,
+                    return_rate: rate,
+                    purchase_price: selectedMedicine.purchase_price,
+                    total_refund_amount: totalRefund,
+                    reason: returnReason,
+                    status: 'Returned'
+                });
+
+            if (insertError) throw insertError;
+
+            // 4. Update local state
             setIsReturnModalOpen(false);
             fetchExpiringMedicines();
             setMessage({ type: 'success', text: `Return processed successfully. Refund: ₹${totalRefund.toFixed(2)}` });
@@ -230,6 +243,75 @@ const Returns = () => {
             setModalError('Failed to process return: ' + error.message);
         }
     };
+
+  const filteredMedicinesRaw = allStockMedicines.filter(med => {
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      return med.name.toLowerCase().includes(term) || 
+             (med.composition && med.composition.toLowerCase().includes(term)) ||
+             med.batch_no.toLowerCase().includes(term);
+    } else {
+      const expiryDateLimit = addDays(new Date(), thresholdDays).toISOString();
+      return med.expiry_date <= expiryDateLimit;
+    }
+  });
+
+  const getSearchScore = (med: Medicine, term: string): number => {
+    const t = term.toLowerCase().trim();
+    if (!t) return 0;
+    const name = (med.name || '').toLowerCase();
+    const composition = (med.composition || '').toLowerCase();
+    const batch = (med.batch_no || '').toLowerCase();
+
+    if (name.startsWith(t)) return 1;
+    if (name.includes(t)) return 2;
+    if (composition.startsWith(t)) return 3;
+    if (composition.includes(t)) return 4;
+    if (batch.startsWith(t)) return 5;
+    if (batch.includes(t)) return 6;
+    return 7;
+  };
+
+  const filteredMedicines = searchTerm.trim()
+    ? [...filteredMedicinesRaw].sort((a, b) => {
+        const scoreA = getSearchScore(a, searchTerm);
+        const scoreB = getSearchScore(b, searchTerm);
+        if (scoreA !== scoreB) {
+          return scoreA - scoreB;
+        }
+        return (a.name || '').localeCompare(b.name || '');
+      })
+    : filteredMedicinesRaw;
+
+  const filteredHistoryRaw = returnHistory.filter(log => {
+    const term = searchTerm.toLowerCase();
+    return log.medicine_name.toLowerCase().includes(term) || 
+           log.batch_no.toLowerCase().includes(term);
+  });
+
+  const getReturnSearchScore = (log: Return, term: string): number => {
+    const t = term.toLowerCase().trim();
+    if (!t) return 0;
+    const name = (log.medicine_name || '').toLowerCase();
+    const batch = (log.batch_no || '').toLowerCase();
+
+    if (name.startsWith(t)) return 1;
+    if (name.includes(t)) return 2;
+    if (batch.startsWith(t)) return 3;
+    if (batch.includes(t)) return 4;
+    return 5;
+  };
+
+  const filteredHistory = searchTerm.trim()
+    ? [...filteredHistoryRaw].sort((a, b) => {
+        const scoreA = getReturnSearchScore(a, searchTerm);
+        const scoreB = getReturnSearchScore(b, searchTerm);
+        if (scoreA !== scoreB) {
+          return scoreA - scoreB;
+        }
+        return new Date(b.return_date).getTime() - new Date(a.return_date).getTime();
+      })
+    : filteredHistoryRaw;
 
   return (
     <div className="space-y-8 pb-20 font-sans max-w-7xl mx-auto">
@@ -275,6 +357,16 @@ const Returns = () => {
         </div>
       )}
 
+      <div className="w-full sm:max-w-md">
+        <Input
+          icon={Search}
+          placeholder={activeTab === 'alerts' ? "Search all stock to return..." : "Search return history..."}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="bg-white"
+        />
+      </div>
+
       {activeTab === 'alerts' && (
         <Card className="overflow-hidden border-none animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="overflow-x-auto">
@@ -298,14 +390,14 @@ const Returns = () => {
                       </div>
                     </td>
                   </tr>
-                ) : expiringMedicines.length === 0 ? (
+                ) : filteredMedicines.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30 block md:table-cell">
-                      No medicines expiring within {thresholdDays} days.
+                      {searchTerm ? 'No medicines found matching your search.' : `No medicines expiring within ${thresholdDays} days. Search to return other medicines.`}
                     </td>
                   </tr>
                 ) : (
-                  expiringMedicines.map((med) => (
+                  filteredMedicines.map((med) => (
                     <tr key={med.id} className="block md:table-row hover:bg-brand-bg/50 transition-colors group border-b border-gray-100 md:border-none last:border-0">
                       <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 font-medium text-gray-900 flex justify-between md:block items-center">
                         <span className="md:hidden font-semibold text-gray-500">Medicine:</span>
@@ -378,14 +470,14 @@ const Returns = () => {
                       </div>
                     </td>
                   </tr>
-                ) : returnHistory.length === 0 ? (
+                ) : filteredHistory.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-gray-400 font-medium bg-gray-50/30 block md:table-cell">
                       No return history found.
                     </td>
                   </tr>
                 ) : (
-                  returnHistory.map((log) => (
+                  filteredHistory.map((log) => (
                     <tr key={log.id} className="block md:table-row hover:bg-brand-bg/50 transition-colors border-b border-gray-100 md:border-none last:border-0">
                       <td className="block md:table-cell px-4 py-3 md:px-6 md:py-5 text-gray-500 font-medium flex justify-between md:block items-center">
                         <span className="md:hidden font-semibold text-gray-500">Date:</span>
@@ -462,9 +554,11 @@ const Returns = () => {
               )}
               <div className="bg-brand-bg p-5 rounded-2xl border border-brand-primary-start/10">
                  <p className="text-base font-bold text-gray-900">{selectedMedicine.name}</p>
-                 <div className="flex gap-3 text-xs text-gray-500 mt-2 font-medium">
+                 <div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-2 font-medium">
                     <span className="bg-white px-2 py-1 rounded-md shadow-sm">Batch: {selectedMedicine.batch_no}</span>
                     <span className="bg-white px-2 py-1 rounded-md shadow-sm text-red-500">Expires: {format(new Date(selectedMedicine.expiry_date), 'dd MMM yyyy')}</span>
+                    <span className="bg-white px-2 py-1 rounded-md shadow-sm text-blue-600">MRP: ₹{selectedMedicine.mrp}</span>
+                    <span className="bg-white px-2 py-1 rounded-md shadow-sm text-green-600">PP: ₹{selectedMedicine.purchase_price}</span>
                  </div>
               </div>
 
@@ -473,20 +567,18 @@ const Returns = () => {
                     label="Packets"
                     type="number"
                     min="0"
-                    max={selectedMedicine.stock_packets}
                     value={returnPackets}
                     onChange={(e) => setReturnPackets(e.target.value)}
-                    placeholder={`Max: ${selectedMedicine.stock_packets}`}
+                    placeholder="Enter packets"
                 />
                 
                 <Input
                     label="Loose Units"
                     type="number"
                     min="0"
-                    max={selectedMedicine.stock_loose}
                     value={returnLoose}
                     onChange={(e) => setReturnLoose(e.target.value)}
-                    placeholder={`Max: ${selectedMedicine.stock_loose}`}
+                    placeholder="Enter loose units"
                 />
 
                  <div className="col-span-2">

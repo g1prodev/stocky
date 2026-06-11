@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Trash2, Package, Calendar, Pill, Copy } from 'lucide-react';
+import { Plus, Search, Trash2, Package, Calendar, Pill, Copy, Layers } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Medicine } from '../types';
 import AddMedicineModal from '../components/AddMedicineModal';
@@ -141,17 +141,46 @@ const Inventory = () => {
     return { color: 'text-green-600 bg-green-50 ring-green-500/10', text: 'Valid', badgeColor: 'bg-green-100' };
   };
 
-  const filteredMedicines = medicines.filter(med => {
-    const matchesSearch = med.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    med.composition.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredMedicinesRaw = medicines.filter(med => {
+    const term = searchTerm.toLowerCase();
+    const matchesSearch = med.name.toLowerCase().includes(term) ||
+      med.composition.toLowerCase().includes(term) ||
+      (med.batch_no && med.batch_no.toLowerCase().includes(term));
 
-    const hasStock = med.stock_packets > 0 || med.stock_loose > 0;
+    const hasStock = med.stock_packets > 0 || med.stock_loose > 0 || (med.stock_tabs && med.stock_tabs > 0);
 
     if (hideOutOfStock) {
       return matchesSearch && hasStock;
     }
     return matchesSearch;
   });
+
+  const getSearchScore = (med: Medicine, term: string): number => {
+    const t = term.toLowerCase().trim();
+    if (!t) return 0;
+    const name = (med.name || '').toLowerCase();
+    const composition = (med.composition || '').toLowerCase();
+    const batch = (med.batch_no || '').toLowerCase();
+
+    if (name.startsWith(t)) return 1;
+    if (name.includes(t)) return 2;
+    if (composition.startsWith(t)) return 3;
+    if (composition.includes(t)) return 4;
+    if (batch.startsWith(t)) return 5;
+    if (batch.includes(t)) return 6;
+    return 7;
+  };
+
+  const filteredMedicines = searchTerm.trim()
+    ? [...filteredMedicinesRaw].sort((a, b) => {
+        const scoreA = getSearchScore(a, searchTerm);
+        const scoreB = getSearchScore(b, searchTerm);
+        if (scoreA !== scoreB) {
+          return scoreA - scoreB;
+        }
+        return (a.name || '').localeCompare(b.name || '');
+      })
+    : filteredMedicinesRaw;
 
   return (
     <div className="space-y-8 pb-24">
@@ -258,11 +287,21 @@ const Inventory = () => {
 
                   <div className="flex items-center justify-between text-sm bg-brand-bg/50 p-3 rounded-xl">
                     <span className="text-gray-500 flex items-center gap-1.5">
-                      <Pill className="h-4 w-4 text-brand-primary-start" />
+                      <Layers className="h-4 w-4 text-brand-primary-start" />
                       Loose
                     </span>
                     <span className={cn("font-bold", isLowStock ? "text-amber-600" : "text-gray-800")}>
-                      {med.stock_loose} <span className="text-xs font-normal text-gray-500">Box</span>
+                      {med.stock_loose} <span className="text-xs font-normal text-gray-500">Strip</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-sm bg-brand-bg/50 p-3 rounded-xl">
+                    <span className="text-gray-500 flex items-center gap-1.5">
+                      <Pill className="h-4 w-4 text-brand-primary-start" />
+                      Tabs
+                    </span>
+                    <span className={cn("font-bold", isLowStock ? "text-amber-600" : "text-gray-800")}>
+                      {med.stock_tabs || 0} <span className="text-xs font-normal text-gray-500">Tab</span>
                     </span>
                   </div>
 

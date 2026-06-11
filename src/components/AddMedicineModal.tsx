@@ -52,6 +52,8 @@ const parseMfgDate = (input: string): string => {
   if (month >= 1 && month <= 12 && year > 0) {
     if (year < 100) {
       year = 2000 + year;
+    } else if (year < 1000) {
+      return ''; // Reject invalid 3-digit years
     }
     const formattedMonth = month.toString().padStart(2, '0');
     return `${year}-${formattedMonth}-01`;
@@ -79,6 +81,8 @@ const parseExpiryDate = (input: string): string => {
   if (month >= 1 && month <= 12 && year > 0) {
     if (year < 100) {
       year = 2000 + year;
+    } else if (year < 1000) {
+      return ''; // Reject invalid 3-digit years
     }
     const lastDay = new Date(year, month, 0).getDate();
     const formattedMonth = month.toString().padStart(2, '0');
@@ -134,10 +138,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [showWholesalerDropdown, setShowWholesalerDropdown] = useState(false);
 
   // Define a form state type that allows empty strings for numeric fields
-  type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'stock_packets' | 'stock_loose' | 'mrp' | 'purchase_price' | 'gst_rate'> & {
+  type MedicineFormState = Omit<MedicineInsert, 'units_per_packet' | 'tabs_per_strip' | 'stock_packets' | 'stock_loose' | 'stock_tabs' | 'mrp' | 'purchase_price' | 'gst_rate'> & {
     units_per_packet: number | '';
+    tabs_per_strip: number | '';
     stock_packets: number | '';
     stock_loose: number | '';
+    stock_tabs: number | '';
     mrp: number | '';
     purchase_price: number | '';
     gst_rate: number | '';
@@ -150,8 +156,10 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     batch_no: '',
     quantity_type: 'Strip',
     units_per_packet: '',
+    tabs_per_strip: '',
     stock_packets: '',
     stock_loose: '',
+    stock_tabs: '',
     manufacture_date: '',
     expiry_date: '',
     mrp: '',
@@ -366,6 +374,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
           composition: medicine.composition || '',
           company: medicine.company || '',
           units_per_packet: medicine.units_per_packet || '',
+          tabs_per_strip: medicine.tabs_per_strip || '',
           quantity_type: medicine.quantity_type || 'Strip',
           hsn_code: medicine.hsn_code || '',
           gst_rate: medicine.gst_rate !== undefined && medicine.gst_rate !== null ? medicine.gst_rate : 5,
@@ -386,7 +395,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
          setIsSelectedFromCatalog(false);
      }
   
-     if (['units_per_packet', 'stock_packets', 'stock_loose', 'mrp', 'purchase_price', 'gst_rate'].includes(name)) {
+     if (['units_per_packet', 'tabs_per_strip', 'stock_packets', 'stock_loose', 'stock_tabs', 'mrp', 'purchase_price', 'gst_rate'].includes(name)) {
         if (value === '') {
           setFormData(prev => ({ ...prev, [name]: '' }));
         } else {
@@ -408,7 +417,9 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
           ...prev, 
           quantity_type: 'Unit', 
           units_per_packet: 1,
-          stock_loose: 0 
+          tabs_per_strip: 1,
+          stock_loose: 0,
+          stock_tabs: 0
         }));
       } else {
         setFormData(prev => ({ ...prev, quantity_type: 'Strip' }));
@@ -482,8 +493,10 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       const submitData = {
         ...formData,
         units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
+        tabs_per_strip: formData.tabs_per_strip === '' ? 0 : formData.tabs_per_strip,
         stock_packets: formData.stock_packets === '' ? 0 : formData.stock_packets,
         stock_loose: formData.stock_loose === '' ? 0 : formData.stock_loose,
+        stock_tabs: formData.stock_tabs === '' ? 0 : formData.stock_tabs,
         mrp: formData.mrp === '' ? 0 : formData.mrp,
         purchase_price: formData.purchase_price === '' ? 0 : formData.purchase_price,
         gst_rate: formData.gst_rate === '' ? 5 : formData.gst_rate,
@@ -511,6 +524,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               composition: formData.composition,
               manufacturer: formData.company,
               units_per_packet: formData.units_per_packet === '' ? 0 : formData.units_per_packet,
+              tabs_per_strip: formData.tabs_per_strip === '' ? 0 : formData.tabs_per_strip,
               category: formData.quantity_type,
               hsn_code: formData.hsn_code || null,
               gst_rate: formData.gst_rate === '' ? 5 : formData.gst_rate
@@ -846,7 +860,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               <div className="space-y-4">
                   <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Stock & Pricing</h4>
                   <div className="p-6 bg-brand-bg/50 rounded-2xl border border-brand-primary-start/10 space-y-6">
-                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                         <div>
                          <Select 
                             label="Quantity Type"
@@ -862,7 +876,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                         </div>
                         <div>
                           <Input
-                            label="Units per Packet"
+                            label="Strips per Box"
                             type="number"
                             icon={Package}
                             name="units_per_packet"
@@ -873,12 +887,25 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                             error={errors.units_per_packet}
                           />
                         </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         <div>
                           <Input
-                            label="Stock (Packets/Boxes)"
+                            label="Tabs per Strip"
+                            type="number"
+                            icon={Pill}
+                            name="tabs_per_strip"
+                            value={formData.tabs_per_strip}
+                            placeholder='10'
+                            onChange={handleChange}
+                            disabled={formData.quantity_type === 'Unit' || !isEditing}
+                            error={errors.tabs_per_strip}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                        <div>
+                          <Input
+                            label="Stock (Boxes)"
                             type="number"
                             icon={Box}
                             name="stock_packets"
@@ -892,11 +919,23 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                         </div>
                         <div>
                            <Input
-                            label={`Stock (Loose ${formData.quantity_type}s)`}
+                            label={`Stock (${formData.quantity_type === 'Unit' ? 'Units' : 'Loose Strips'})`}
                             type="number"
-                            icon={Pill}
+                            icon={Layers}
                             name="stock_loose"
                             value={formData.stock_loose}
+                            placeholder='0'
+                            onChange={handleChange}
+                            disabled={formData.quantity_type === 'Unit' || !isEditing}
+                          />
+                        </div>
+                        <div>
+                           <Input
+                            label="Stock (Loose Tabs)"
+                            type="number"
+                            icon={Pill}
+                            name="stock_tabs"
+                            value={formData.stock_tabs}
                             placeholder='0'
                             onChange={handleChange}
                             disabled={formData.quantity_type === 'Unit' || !isEditing}

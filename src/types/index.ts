@@ -5,8 +5,10 @@ export interface Medicine {
   batch_no: string;
   quantity_type: 'Strip' | 'Unit';
   units_per_packet: number;
+  tabs_per_strip?: number;
   stock_packets: number;
   stock_loose: number;
+  stock_tabs?: number;
   manufacture_date: string; // ISO date string YYYY-MM-DD
   expiry_date: string; // ISO date string YYYY-MM-DD
   mrp: number;
@@ -26,15 +28,21 @@ export interface AggregatedStockItem {
   name: string;
   composition: string;
   total_packets: number;
+  total_loose?: number;
+  total_tabs?: number;
 }
 
 export interface MedicineInsert extends Omit<Medicine, 'id' | 'created_at'> { }
 
 export interface CartItem extends Medicine {
-  cartQuantity: number;
+  cartQuantity: number; // Keep for backward compatibility, but primarily use the below 3
+  cartBoxes?: number;
+  cartStrips?: number;
+  cartTabs?: number;
   sellingPrice: number;
   discountPercent?: number;
   gst_amount?: number;
+  isNewlyAdded?: boolean;
 }
 
 export interface BillItem {
@@ -43,6 +51,9 @@ export interface BillItem {
   medicine_id: string; // Added to match schema
   medicine_name: string;
   quantity: number;
+  pack?: number;
+  strip?: number;
+  tabs?: number;
   selling_price: number;
   purchase_price?: number; // Snapshot
   created_at?: string;

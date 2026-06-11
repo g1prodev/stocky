@@ -131,6 +131,21 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
     })).sort((a, b) => a.rate - b.rate);
   };
 
+  const formatQuantity = (item: BillItem) => {
+    // Fallback to plain quantity for legacy records
+    if (item.pack === undefined && item.strip === undefined && item.tabs === undefined) {
+      return item.quantity;
+    }
+    const parts = [];
+    if (item.pack && item.pack > 0) parts.push(`${item.pack}P`);
+    if (item.strip && item.strip > 0) parts.push(`${item.strip}S`);
+    if (item.tabs && item.tabs > 0) parts.push(`${item.tabs}T`);
+    
+    // For completely zero cases (shouldn't happen, but just in case)
+    if (parts.length === 0) return '0';
+    return parts.join(' ');
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -366,7 +381,7 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                             )}
                             <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 font-medium flex justify-between md:block items-center">
                                 <span className="md:hidden text-gray-500 font-medium">Qty:</span>
-                                {item.quantity}
+                                {formatQuantity(item)}
                             </td>
                             <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                 <span className="md:hidden text-gray-500 font-medium">Price:</span>

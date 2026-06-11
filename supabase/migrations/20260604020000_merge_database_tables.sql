@@ -5,25 +5,35 @@ ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE,
 ADD COLUMN IF NOT EXISTS invoice_sequence_date DATE,
 ADD COLUMN IF NOT EXISTS invoice_sequence_val INTEGER DEFAULT 1;
 
--- 2. Migrate data from user_status to profiles without losing data
-UPDATE public.profiles p
-SET status = COALESCE(s.status, 'pending'),
-    is_admin = COALESCE(s.is_admin, FALSE)
-FROM public.user_status s
-WHERE p.id = s.user_id;
+-- 2. Migrate data from user_status to profiles without losing data (safe if table doesn't exist)
+DO $$ 
+BEGIN
+  UPDATE public.profiles p
+  SET status = COALESCE(s.status, 'pending'),
+      is_admin = COALESCE(s.is_admin, FALSE)
+  FROM public.user_status s
+  WHERE p.id = s.user_id;
+EXCEPTION WHEN undefined_table THEN
+  -- Table doesn't exist, ignore
+END $$;
 
 -- 3. Migrate the latest invoice sequence data from user_invoice_sequences to profiles
--- We pick the most recent date_key for each user
-WITH LatestSequences AS (
-  SELECT user_id, date_key, next_val,
-         ROW_NUMBER() OVER(PARTITION BY user_id ORDER BY date_key DESC) as rn
-  FROM public.user_invoice_sequences
-)
-UPDATE public.profiles p
-SET invoice_sequence_date = ls.date_key::date,
-    invoice_sequence_val = ls.next_val
-FROM LatestSequences ls
-WHERE p.id = ls.user_id AND ls.rn = 1;
+-- We pick the most recent date_key for each user (safe if table doesn't exist)
+DO $$ 
+BEGIN
+  WITH LatestSequences AS (
+    SELECT user_id, date_key, next_val,
+           ROW_NUMBER() OVER(PARTITION BY user_id ORDER BY date_key DESC) as rn
+    FROM public.user_invoice_sequences
+  )
+  UPDATE public.profiles p
+  SET invoice_sequence_date = ls.date_key::date,
+      invoice_sequence_val = ls.next_val
+  FROM LatestSequences ls
+  WHERE p.id = ls.user_id AND ls.rn = 1;
+EXCEPTION WHEN undefined_table THEN
+  -- Table doesn't exist, ignore
+END $$;
 
 -- 4. Create trigger to protect status and is_admin from non-admin updates
 CREATE OR REPLACE FUNCTION public.check_profile_privilege_updates()
