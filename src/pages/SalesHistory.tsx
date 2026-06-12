@@ -182,7 +182,7 @@ const SalesHistory = () => {
       // 1. Fetch Items
       const { data: items, error } = await supabase
         .from('bill_items')
-        .select('*')
+        .select('*, medicines(tabs_per_strip)')
         .eq('bill_id', bill.id);
 
       if (error) throw error;
@@ -367,7 +367,8 @@ const SalesHistory = () => {
         ? ["Item Name", "HSN", "Qty", "Price", "GST Rate", "GST Amt", "Taxable Value", "Total"]
         : ["Item Name", "Qty", "Price", "Total"];
 
-      const tableRows = items?.map(item => {
+      const tableRows = items?.map((item: any) => {
+        const itemTotal = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
         if (bill.is_gst) {
           return [
             item.medicine_name,
@@ -376,15 +377,15 @@ const SalesHistory = () => {
             `Rs. ${item.selling_price.toFixed(2)}`,
             item.gst_rate !== undefined ? `${item.gst_rate}%` : '12%',
             `Rs. ${(item.gst_amount || 0).toFixed(2)}`,
-            `Rs. ${((item.quantity * item.selling_price) - (item.gst_amount || 0)).toFixed(2)}`,
-            `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
+            `Rs. ${(itemTotal - (item.gst_amount || 0)).toFixed(2)}`,
+            `Rs. ${itemTotal.toFixed(2)}`
           ];
         } else {
           return [
             item.medicine_name,
             formatQuantity(item),
             `Rs. ${item.selling_price.toFixed(2)}`,
-            `Rs. ${(item.quantity * item.selling_price).toFixed(2)}`
+            `Rs. ${itemTotal.toFixed(2)}`
           ];
         }
       });
@@ -446,10 +447,10 @@ const SalesHistory = () => {
           }
         } = {};
 
-        items?.forEach(item => {
+        items?.forEach((item: any) => {
           const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
           const tax = item.gst_amount || 0;
-          const total = item.quantity * item.selling_price;
+          const total = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
           const taxable = total - tax;
 
           if (!groups[rate]) {
@@ -539,11 +540,11 @@ const SalesHistory = () => {
           }
         } = {};
 
-        items.forEach(item => {
+        items.forEach((item: any) => {
           const hsn = item.hsn_code || 'N/A';
           const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
           const tax = item.gst_amount || 0;
-          const total = item.quantity * item.selling_price;
+          const total = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
           const taxable = total - tax;
 
           if (!hsnSummaryMap[hsn]) {

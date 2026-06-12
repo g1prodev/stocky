@@ -45,7 +45,7 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
         // Fetch bill items
         const { data: itemsData, error: itemsError } = await supabase
           .from('bill_items')
-          .select('*')
+          .select('*, medicines(tabs_per_strip)')
           .eq('bill_id', billId);
 
         if (itemsError) throw itemsError;
@@ -71,10 +71,10 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
       }
     } = {};
 
-    items.forEach(item => {
+    items.forEach((item: any) => {
       const hsn = item.hsn_code || 'N/A';
       const rate = item.gst_rate || 12;
-      const total = item.quantity * item.selling_price;
+      const total = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
       const tax = item.gst_amount || 0;
       const base = total - tax;
 
@@ -110,10 +110,10 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
       }
     } = {};
 
-    items.forEach(item => {
+    items.forEach((item: any) => {
       const rate = item.gst_rate !== undefined && item.gst_rate !== null ? item.gst_rate : 12;
       const tax = item.gst_amount || 0;
-      const total = item.quantity * item.selling_price;
+      const total = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
       const taxable = total - tax;
 
       if (!groups[rate]) {
@@ -367,7 +367,9 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50 bg-white block md:table-row-group">
-                        {items.map((item) => (
+                        {items.map((item: any) => {
+                          const itemTotal = (item.quantity / (item.medicines?.tabs_per_strip || 10)) * item.selling_price;
+                          return (
                           <tr key={item.id} className="block md:table-row hover:bg-brand-bg/30 transition-colors border-b border-gray-50 md:border-none last:border-0">
                             <td className="block md:table-cell px-3 py-1.5 md:py-2 font-semibold text-gray-800 flex justify-between md:block items-center text-left">
                                 <span className="md:hidden text-gray-500 font-medium">Medicine:</span>
@@ -402,15 +404,15 @@ const BillDetailsModal = ({ isOpen, onClose, billId }: BillDetailsModalProps) =>
                             {bill.is_gst && (
                               <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right text-gray-600 flex justify-between md:block items-center">
                                   <span className="md:hidden text-gray-500 font-medium">Taxable Val:</span>
-                                  ₹{((item.quantity * item.selling_price) - (item.gst_amount || 0)).toFixed(2)}
+                                  ₹{(itemTotal - (item.gst_amount || 0)).toFixed(2)}
                               </td>
                             )}
                             <td className="block md:table-cell px-3 py-1.5 md:py-2 text-right font-bold text-gray-800 flex justify-between md:block items-center bg-gray-50/50 md:bg-transparent rounded-lg md:rounded-none m-1.5 md:m-0 p-2 md:p-2.5">
                                <span className="md:hidden text-gray-600 font-bold">Total:</span>
-                               ₹{(item.quantity * item.selling_price).toFixed(2)}
+                               ₹{itemTotal.toFixed(2)}
                             </td>
                           </tr>
-                        ))}
+                        )})}
                       </tbody>
                       <tfoot className="bg-brand-bg/20 border-t border-gray-100 block md:table-footer-group">
                         {bill.is_gst && bill.total_gst ? (
